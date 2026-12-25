@@ -4,7 +4,8 @@ A free, private media and productivity launcher for USB-C display glasses.
 Built for the RayNeo GT Max, works with any glasses that show your device's screen.
 
 - Movies, Games, Work and Travel modes with tiles you can edit by pasting a link
-- Video and music player with resume and subtitles, photo slideshow
+- Built-in player for YouTube, Spotify, Apple Music, Apple Podcasts, Twitch, Vimeo and SoundCloud links, using their official embeds
+- Video and music file player with resume and subtitles, photo slideshow
 - Notes, to-do list, focus timer, clock and weather
 - Screen edge, sharpness, colour and side-by-side 3D tests
 - Touch, mouse, keyboard arrows and game controllers

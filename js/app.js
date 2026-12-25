@@ -1,4 +1,5 @@
-import { state, save, replaceState, resetTiles, cleanUrl, nameFromUrl, uid, MODES, isWindows, isIOS } from './store.js';
+import { state, save, replaceState, resetTiles, cleanUrl, nameFromUrl, uid, MODES, isWindows, isIOS, APPS, appChoices, setAppChoice, targetOf } from './store.js';
+import { mediaView, mountPlayer, placeEmbed, parseEmbed, playEmbed, pauseEmbed, toggleEmbed, skipEmbed, hasEmbed, hasRemote, onEmbedStart } from './embeds.js';
 import { h, button, iconButton, toast, sheet, confirmSheet, moveFocus, clockText, isBusy } from './ui.js';
 import { icon } from './icons.js';
 import { getPlayer, getSlideshow, recentVideos } from './media.js';
@@ -10,7 +11,7 @@ const $ = (id) => document.getElementById(id);
 const view = $('view');
 const MODE_NAMES = { movies: 'Movies', games: 'Games', work: 'Work', travel: 'Travel' };
 const MODE_ICONS = { movies: 'film', games: 'game', work: 'briefcase', travel: 'plane' };
-const SECTIONS = { home: ['Home', 'home'], player: ['Player', 'play'], photos: ['Photos', 'photos'], desk: ['Focus', 'work'], glasses: ['Glasses', 'glasses'], settings: ['Settings', 'settings'] };
+const SECTIONS = { home: ['Home', 'home'], media: ['Media', 'captions'], player: ['Files', 'folder'], photos: ['Photos', 'photos'], desk: ['Focus', 'work'], glasses: ['Glasses', 'glasses'], settings: ['Settings', 'settings'] };
 let editing = false;
 let remoteNavigation = false;
 let lastWeather = null;
@@ -80,9 +81,18 @@ $('weather').addEventListener('click', () => {
 const hue = (name) => [...name].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 360, 7);
 const hostOf = (url) => { try { const u = new URL(url); return /^https?:$/.test(u.protocol) ? u.hostname.replace(/^www\./, '') : 'Desktop app'; } catch { return ''; } };
 const badge = (name) => h('span', { class: 'badge', 'aria-hidden': 'true' }, [...name][0]?.toUpperCase() || '?');
-const targetOf = (tile) => (isWindows && tile.win ? tile.win : tile.url);
+
+// A tile that points at one video or playlist plays inside the app.
+function playHere(tile) {
+  const embed = parseEmbed(tile.url);
+  if (!embed) return false;
+  go('media');
+  playEmbed(embed, tile.name);
+  return true;
+}
 
 function openTile(tile) {
+  if (playHere(tile)) return;
   const href = targetOf(tile);
   if (!/^https?:/.test(href) || remoteNavigation) location.assign(href);
   else window.open(href, '_blank', 'noopener,noreferrer');
@@ -98,7 +108,10 @@ function tileElement(tile, i, list) {
     return h('div', wrap, h('a', {
       ...attrs, href, ...(web && { target: '_blank', rel: 'noopener noreferrer' }),
       // A command from the laptop remote cannot open new tabs, so use this window.
-      onclick: (e) => { if (remoteNavigation && web) { e.preventDefault(); location.assign(href); } },
+      onclick: (e) => {
+        if (playHere(tile)) e.preventDefault();
+        else if (remoteNavigation && web) { e.preventDefault(); location.assign(href); }
+      },
     }, ...face));
   }
   const move = (d) => () => {
@@ -319,6 +332,13 @@ function settingsView() {
         } }, city, h('button', { type: 'submit' }, 'Search')),
         results,
         h('p', { class: 'muted' }, 'Weather data by Open-Meteo.com (CC BY 4.0).')),
+      isWindows && h('div', { class: 'card' }, h('h3', {}, 'Apps on this computer'),
+        h('p', { class: 'muted' }, 'Turn on the ones you have installed and their tiles open the app. Off opens the website.'),
+        APPS.map(([id, label]) => {
+          const btn = h('button', { type: 'button', class: 'switch', role: 'switch', 'aria-checked': String(appChoices()[id]) }, h('span', {}, label), h('i', {}));
+          btn.addEventListener('click', () => { const on = !appChoices()[id]; setAppChoice(id, on); btn.setAttribute('aria-checked', String(on)); });
+          return btn;
+        })),
       h('div', { class: 'card' }, h('h3', {}, 'Move to another device'),
         h('p', { class: 'muted' }, 'Export a backup, send it to your other device (AirDrop, email, Drive), then import it there. It includes notes, tasks and saved location.'),
         h('div', { class: 'row' }, iconButton('download', 'Export', exportBackup, {}, true), iconButton('upload', 'Import', () => file.click(), {}, true)),
@@ -330,6 +350,7 @@ function settingsView() {
 const VIEWS = {
   home: homeView,
   player: () => getPlayer().view(),
+  media: mediaView,
   photos: () => getSlideshow().root,
   desk: workView,
   glasses: glassesView,
@@ -346,6 +367,7 @@ function render() {
   view.dataset.key = screenKey;
   renderChrome();
   view.replaceChildren(VIEWS[name]());
+  placeEmbed(name === 'media', name === 'remote');
   view.scrollTop = scroll;
 }
 window.addEventListener('hashchange', () => transition(() => {
@@ -437,9 +459,11 @@ function command(cmd) {
   if (cmd === 'photos') return go('photos');
   if (cmd === 'modeprev') return cycleMode(-1);
   if (cmd === 'modenext') return cycleMode(1);
-  if (cmd === 'playpause') return route() === 'photos' ? getSlideshow().toggle() : getPlayer().toggle();
-  if (cmd === 'rew') return getPlayer().skip(-10);
-  if (cmd === 'ffw') return getPlayer().skip(30);
+  // Play and seek go to whatever is playing: photos, the online player, or a local file.
+  const online = hasEmbed() && route() !== 'player';
+  if (cmd === 'playpause') return route() === 'photos' ? getSlideshow().toggle() : online ? toggleEmbed() : getPlayer().toggle();
+  if (cmd === 'rew') return online && hasRemote() ? skipEmbed(-10) : getPlayer().skip(-10);
+  if (cmd === 'ffw') return online && hasRemote() ? skipEmbed(30) : getPlayer().skip(30);
   if (cmd === 'dimmer') return dim(10);
   if (cmd === 'brighter') return dim(-10);
 }
@@ -527,6 +551,10 @@ setInterval(() => {
 }, 1000);
 
 // ---------- start ----------
+mountPlayer(() => go('media'));
+// Only one thing makes sound at a time.
+onEmbedStart(() => getPlayer().video.pause());
+getPlayer().video.addEventListener('play', pauseEmbed);
 applySettings();
 updateClock();
 timerTick();

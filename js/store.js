@@ -2,7 +2,7 @@
 const KEY = 'glasseshub.v1';
 
 export const MODES = ['movies', 'games', 'work', 'travel'];
-const SAFE_SCHEMES = ['http:', 'https:', 'steam:', 'battlenet:', 'com.epicgames.launcher:', 'spotify:', 'steamlink:', 'xbox:', 'discord:', 'zoommtg:', 'msteams:', 'slack:', 'mailto:'];
+const SAFE_SCHEMES = ['http:', 'https:', 'steam:', 'battlenet:', 'com.epicgames.launcher:', 'spotify:', 'steamlink:', 'xbox:', 'discord:', 'zoommtg:', 'msteams:', 'slack:', 'mailto:', 'music:', 'musics:', 'web+disneyplus:'];
 
 export const isWindows = /Windows/.test(navigator.userAgent);
 export const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -62,7 +62,7 @@ function defaultTiles() {
 function defaults() {
   return {
     settings: { text: 1, tile: 1, margin: 4, layout: 'grid', accent: '#ffd60a', dim: 0, hour12: true, unit: 'fahrenheit', idle: 5, subscale: 1, focusMin: 25, breakMin: 5, slideSec: 8, glow: true },
-    mode: 'movies', location: null, welcomed: false, tiles: defaultTiles(), notes: '', todos: [],
+    mode: 'movies', location: null, welcomed: false, tiles: defaultTiles(), notes: '', todos: [], library: [],
   };
 }
 
@@ -95,6 +95,7 @@ export function normalize(raw) {
       return [{ id: uid(), name: str(x.name, 40) || nameFromUrl(url), url, ...(win && { win }) }];
     });
   }
+  if (Array.isArray(raw.library)) d.library = raw.library.slice(0, 200).flatMap((x) => { const url = cleanUrl(x?.url); return url.startsWith('https:') ? [{ name: str(x.name, 60) || nameFromUrl(url), url }] : []; });
   d.notes = str(raw.notes, 100000);
   if (Array.isArray(raw.todos)) d.todos = raw.todos.slice(0, 500).map((x) => ({ id: uid(), text: str(x?.text, 300), done: !!x?.done }));
   return d;
@@ -116,3 +117,34 @@ export function replaceState(next) {
 }
 
 export const resetTiles = () => { state.tiles = defaultTiles(); save(); };
+
+// Desktop apps a tile can open instead of the website. A web page cannot detect what is
+// installed, so this is your choice, kept per device (not part of backups).
+export const APPS = [
+  ['steam', 'Steam', 'store.steampowered.com', 'steam://open/bigpicture', true],
+  ['battlenet', 'Battle.net', 'shop.battle.net', 'battlenet://', true],
+  ['epic', 'Epic Games', 'store.epicgames.com', 'com.epicgames.launcher://apps', true],
+  ['applemusic', 'Apple Music', 'music.apple.com', 'musics://music.apple.com', false],
+  ['disney', 'Disney+', 'www.disneyplus.com', 'web+disneyplus://', false],
+  ['spotify', 'Spotify', 'open.spotify.com', 'spotify:', false],
+];
+const APPS_KEY = 'glasseshub.apps';
+export const appChoices = () => {
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem(APPS_KEY)) || {}; } catch { /* use defaults */ }
+  return Object.fromEntries(APPS.map(([id, , , , on]) => [id, typeof saved[id] === 'boolean' ? saved[id] : on]));
+};
+export function setAppChoice(id, on) {
+  try { localStorage.setItem(APPS_KEY, JSON.stringify({ ...appChoices(), [id]: on })); } catch { /* ignore */ }
+}
+
+// Where a tile should go on this device. iPhone and iPad pick the app themselves for web links.
+export function targetOf(tile) {
+  if (!isWindows) return tile.url;
+  const choices = appChoices();
+  let host = '';
+  try { host = new URL(tile.url).hostname; } catch { /* not a web link */ }
+  const known = APPS.find(([, , h, link]) => h === host || (tile.win && link.split(':')[0] === tile.win.split(':')[0]));
+  if (known) return choices[known[0]] ? tile.win || known[3] : tile.url;
+  return tile.win || tile.url;
+}
