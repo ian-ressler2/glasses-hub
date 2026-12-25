@@ -29,6 +29,7 @@
     <span class="gap"></span>
     <button data-cmd="smaller" title="Smaller" aria-label="Smaller">A&#8722;</button>
     <button data-cmd="bigger" title="Bigger" aria-label="Bigger">A+</button>
+    <button id="mic" data-cmd="mic" title="Voice control: say Hub, then a command">Mic</button>
     <button id="edges" class="extra" data-cmd="edges" title="Black border around the screen">Edges</button>
     <button data-cmd="screen" title="Move to the other screen">To glasses</button>
     <button data-cmd="full" title="Full screen (F11)">Full</button>
@@ -55,6 +56,11 @@
       document.body.classList.toggle('open', open);
       document.getElementById('services').setAttribute('aria-expanded', open);
       if (open) items()[0].focus(); else document.activeElement.blur();
+    }
+    function setMic(state) {
+      const mic = document.getElementById('mic');
+      mic.textContent = { on: 'Mic on', asleep: 'Mic asleep', off: 'Mic off' }[state];
+      mic.classList.toggle('accent', state === 'on');
     }
     function setStatus(size, edge) {
       document.getElementById('edges').textContent = 'Edges ' + edge + '%';

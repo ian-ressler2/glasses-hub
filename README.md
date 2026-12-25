@@ -27,6 +27,16 @@ The app is written to `GlassesHub` in your user folder. **In the glasses:** `Aâˆ
 
 **Xbox-style controller:** left stick moves the pointer, right stick scrolls, d-pad moves between items, `A` selects, `B` goes back, `X` plays/pauses, `Y` opens services, bumpers skip, `Menu` goes to the hub, `View` is full screen. On cloud game sites the controller is left to the game; hold `Menu` and press `View` to leave.
 
+**Voice:** say "Hub" and then a command. It uses the Windows speech recognizer (US English) on your default microphone, works offline, and can be turned off with the **Mic** button.
+
+- A service name: "Hub, Netflix", "Hub, YouTube", "Hub, Spotify", ...
+- "Hub, play / pause / skip back / skip forward"
+- "Hub, full screen / exit full screen / bigger / smaller / to glasses"
+- "Hub, go home / go back / services / reload / close"
+- "Hub, show numbers", then "Hub, number 5" to click without a mouse
+- "Hub, scroll down / scroll up / up / down / left / right / select"
+- "Hub, stop listening / start listening"
+
 To point it at your own copy of the web app, change `Home` in `windows/GlassesHub.cs`.
 
 ## Run it on your computer

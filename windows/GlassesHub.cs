@@ -41,6 +41,9 @@ namespace GlassesHub
         double zoom = 1.25;
         int edge = 4; // black margin on every side, as a percentage of the window
         readonly Controller controller;
+        readonly Voice voice = new Voice();
+        bool voiceOn = true;
+        bool asleep; // "Hub, stop listening" until "Hub, start listening"
         readonly string data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "GlassesHub");
 
         public HubWindow()
@@ -81,6 +84,7 @@ namespace GlassesHub
                 string[] p = File.ReadAllText(Path.Combine(data, "settings.txt")).Split(' ');
                 zoom = Math.Max(0.75, Math.Min(2.0, double.Parse(p[0], CultureInfo.InvariantCulture)));
                 edge = Math.Max(0, Math.Min(9, int.Parse(p[1])));
+                voiceOn = p.Length < 3 || p[2] != "quiet";
             }
             catch { } // first run, or an unreadable file: keep the defaults
         }
@@ -90,7 +94,7 @@ namespace GlassesHub
             try
             {
                 Directory.CreateDirectory(data);
-                File.WriteAllText(Path.Combine(data, "settings.txt"), zoom.ToString(CultureInfo.InvariantCulture) + " " + edge);
+                File.WriteAllText(Path.Combine(data, "settings.txt"), zoom.ToString(CultureInfo.InvariantCulture) + " " + edge + (voiceOn ? " voice" : " quiet"));
             }
             catch (IOException) { }
         }
@@ -106,6 +110,44 @@ namespace GlassesHub
         void Tell(string script)
         {
             if (bar.CoreWebView2 != null) bar.CoreWebView2.ExecuteScriptAsync(script);
+        }
+
+        void Listen()
+        {
+            try { voice.Start(Heard); }
+            catch (Exception ex)
+            {
+                voice.Dispose();
+                voiceOn = false;
+                Toast("Voice is off: no microphone or speech recognizer (" + ex.Message + ")");
+            }
+            ShowMic();
+        }
+
+        void ShowMic()
+        {
+            Tell("setMic('" + (!voiceOn ? "off" : asleep ? "asleep" : "on") + "')");
+        }
+
+        async void Heard(string command, string words)
+        {
+            if (command == "wake") asleep = false;
+            else if (asleep) return;
+            if (command == "sleep") asleep = true;
+            ShowMic();
+            Toast("Heard: " + words);
+            if (command != "wake" && command != "sleep" && page.CoreWebView2 != null) await Run(command);
+        }
+
+        // A short message over the page, so it shows in full screen too.
+        async void Toast(string text)
+        {
+            if (page.CoreWebView2 == null) return;
+            string safe = text.Replace("\\", " ").Replace("'", " ").Replace("\r", " ").Replace("\n", " ");
+            await page.CoreWebView2.ExecuteScriptAsync(
+                "(function(t){var d=document.getElementById('hub-toast')||document.createElement('div');d.id='hub-toast';d.textContent=t;" +
+                "d.style.cssText='position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:2147483647;background:#f4f4f7;color:#000;font:600 18px Segoe UI,sans-serif;padding:8px 18px;border-radius:99px;pointer-events:none';" +
+                "(document.fullscreenElement||document.documentElement).appendChild(d);clearTimeout(window.__hubToast);window.__hubToast=setTimeout(function(){d.remove()},2200)})('" + safe + "')");
         }
 
         async void SetMenu(bool open)
@@ -135,7 +177,11 @@ namespace GlassesHub
             bar.CoreWebView2.Settings.AreDevToolsEnabled = false;
             // Only the bar, which is our own page, can give the app commands.
             bar.CoreWebView2.WebMessageReceived += async (s, e) => await Run(e.TryGetWebMessageAsString());
-            bar.CoreWebView2.NavigationCompleted += (s, e) => Tell("setStatus(" + (int)Math.Round(zoom * 100) + "," + edge + ")");
+            bar.CoreWebView2.NavigationCompleted += (s, e) =>
+            {
+                Tell("setStatus(" + (int)Math.Round(zoom * 100) + "," + edge + ")");
+                ShowMic();
+            };
             bar.CoreWebView2.NavigateToString(Resource("bar.html"));
             page.ZoomFactor = zoom;
             page.ZoomFactorChanged += (s, e) =>
@@ -145,6 +191,8 @@ namespace GlassesHub
             page.KeyDown += Shortcut;
             bar.KeyDown += Shortcut;
             controller.Start();
+            FormClosed += (s, e) => voice.Dispose();
+            if (voiceOn) Listen();
 
             page.CoreWebView2.NewWindowRequested += (s, e) =>
             {
@@ -185,6 +233,41 @@ namespace GlassesHub
                 else if (core.CanGoBack) core.GoBack();
                 return;
             }
+            if (command == "mic")
+            {
+                voiceOn = !voiceOn;
+                asleep = false;
+                if (voiceOn) Listen(); else voice.Dispose();
+                SaveSettings();
+                ShowMic();
+                return;
+            }
+            if (command == "close") { if (menuOpen) SetMenu(false); await core.ExecuteScriptAsync("window.__hubClear&&window.__hubClear()"); await Key("Escape", 27); return; }
+            if (command == "full-on" || command == "full-off") { SetFullScreen(command == "full-on"); return; }
+            if (command == "numbers") { if (menuOpen) SetMenu(false); await core.ExecuteScriptAsync(Resource("numbers.js")); return; }
+            if (command == "numbers-off") { await core.ExecuteScriptAsync("window.__hubClear&&window.__hubClear()"); return; }
+            if (command.StartsWith("click:"))
+            {
+                int n = int.Parse(command.Substring(6));
+                if (await core.ExecuteScriptAsync("!!(window.__hubClick&&window.__hubClick(" + n + "))") != "true") Toast("Say: Hub, show numbers");
+                return;
+            }
+            if (command.StartsWith("scroll-"))
+            {
+                int way = command == "scroll-down" ? 1 : -1;
+                await core.ExecuteScriptAsync("window.__hubClear&&window.__hubClear();(function(d){var best=document.scrollingElement,a=0;" +
+                    "document.querySelectorAll('*').forEach(function(e){var s=e.clientWidth*e.clientHeight;" +
+                    "if(s>a&&e.scrollHeight>e.clientHeight+40&&/auto|scroll/.test(getComputedStyle(e).overflowY)){a=s;best=e}});" +
+                    "if(document.scrollingElement.scrollHeight>innerHeight+40)best=document.scrollingElement;" +
+                    "best.scrollBy({top:d*best.clientHeight*.8,behavior:'smooth'})})(" + way + ")");
+                return;
+            }
+            if (command.StartsWith("key:"))
+            {
+                string[] k = command.Split(':');
+                Press(k[1], int.Parse(k[2]));
+                return;
+            }
             if (command == "menu") { SetMenu(!menuOpen); return; }
             if (command == "bigger") { SetZoom(zoom + 0.125); return; }
             if (command == "smaller") { SetZoom(zoom - 0.125); return; }
@@ -206,7 +289,7 @@ namespace GlassesHub
             else if (command == "reload") core.Reload();
             else if (command == "full") SetFullScreen(!fullScreen);
             else if (command == "screen") NextScreen();
-            else if (command == "play" || command == "rew" || command == "ffw")
+            else if (command == "play" || command == "pause" || command == "resume" || command == "rew" || command == "ffw")
                 await Media(command);
             page.Focus();
         }
@@ -218,7 +301,7 @@ namespace GlassesHub
             string host = new Uri(core.Source).Host;
 
             // Netflix stops with an error if a script moves the video, so send its arrow keys.
-            if (host.EndsWith("netflix.com") && command != "play")
+            if (host.EndsWith("netflix.com") && (command == "rew" || command == "ffw"))
             {
                 await Key(command == "rew" ? "ArrowLeft" : "ArrowRight", command == "rew" ? 37 : 39);
                 return;
@@ -227,15 +310,16 @@ namespace GlassesHub
                 "(function(c){" +
                 "var q=function(s){return document.querySelector(s)};" +
                 "if(location.hostname==='open.spotify.com'){" +
-                " var id={play:'control-button-playpause',rew:'control-button-skip-back',ffw:'control-button-skip-forward'}[c];" +
-                " var b=q('[data-testid=\"'+id+'\"]'); if(b){b.click(); return true}}" +
+                " var id={play:'control-button-playpause',pause:'control-button-playpause',resume:'control-button-playpause',rew:'control-button-skip-back',ffw:'control-button-skip-forward'}[c];" +
+                " var b=q('[data-testid=\"'+id+'\"]'); if(b){var l=b.getAttribute('aria-label');" +
+                " if(!(c==='pause'&&l==='Play')&&!(c==='resume'&&l==='Pause'))b.click(); return true}}" +
                 "var all=Array.prototype.slice.call(document.querySelectorAll('video,audio'));" +
                 "all.sort(function(a,b){return (b.paused?0:1e9)+b.clientWidth-((a.paused?0:1e9)+a.clientWidth)});" +
                 "var m=all[0]; if(!m) return false;" +
-                "if(c==='play'){m.paused?m.play():m.pause()} else {m.currentTime+=c==='rew'?-10:30}" +
+                "if(c==='play'){m.paused?m.play():m.pause()} else if(c==='pause')m.pause(); else if(c==='resume')m.play(); else m.currentTime+=c==='rew'?-10:30;" +
                 "return true})('" + command + "')";
             string done = await core.ExecuteScriptAsync(script);
-            if (done != "true" && command == "play") await Key(" ", 32);
+            if (done != "true" && (command == "play" || command == "resume")) await Key(" ", 32);
         }
 
         async Task Key(string key, int code)
