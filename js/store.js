@@ -61,7 +61,7 @@ function defaultTiles() {
 
 function defaults() {
   return {
-    settings: { text: 1, tile: 1, margin: 4, layout: 'grid', accent: '#ffd60a', dim: 0, hour12: true, unit: 'fahrenheit', idle: 5, subscale: 1, focusMin: 25, breakMin: 5, slideSec: 8 },
+    settings: { text: 1, tile: 1, margin: 4, layout: 'grid', accent: '#ffd60a', dim: 0, hour12: true, unit: 'fahrenheit', idle: 5, subscale: 1, focusMin: 25, breakMin: 5, slideSec: 8, glow: true },
     mode: 'movies', location: null, welcomed: false, tiles: defaultTiles(), notes: '', todos: [],
   };
 }
@@ -79,6 +79,7 @@ export function normalize(raw) {
   if (['grid', 'row', 'list'].includes(s.layout)) d.settings.layout = s.layout;
   if (/^#[0-9a-f]{6}$/i.test(s.accent)) d.settings.accent = s.accent;
   if (typeof s.hour12 === 'boolean') d.settings.hour12 = s.hour12;
+  if (typeof s.glow === 'boolean') d.settings.glow = s.glow;
   if (['fahrenheit', 'celsius'].includes(s.unit)) d.settings.unit = s.unit;
   if (MODES.includes(raw.mode)) d.mode = raw.mode;
   d.welcomed = !!raw.welcomed;

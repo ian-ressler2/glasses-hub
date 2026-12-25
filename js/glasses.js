@@ -1,5 +1,6 @@
 // Tools for getting the best picture out of the glasses, plus the second-screen remote.
-import { h, button, toast } from './ui.js';
+import { h, button, iconButton, toast } from './ui.js';
+import { icon } from './icons.js';
 import { isWindows, isIOS } from './store.js';
 
 const channel = 'BroadcastChannel' in window ? new BroadcastChannel('glasseshub') : null;
@@ -80,58 +81,79 @@ async function sendToScreen() {
   }
 }
 
-const tips = (title, lines) => h('div', { class: 'card' }, h('h3', {}, title), h('ul', {}, lines.map((l) => h('li', {}, h('p', {}, l)))));
+const GUIDES = {
+  'Windows laptop': [
+    'Plug into the USB-C / Thunderbolt port. Press Windows+P: Extend gives you a second screen, Duplicate mirrors.',
+    'Settings → System → Display → select the glasses → Advanced display: choose the highest refresh rate (up to 120 Hz).',
+    'Set the glasses to 1920 × 1080. For work, try 125% or 150% scale.',
+    'In Settings → System → Sound, choose the glasses as output.',
+    'In games, pick the glasses as the display and use fullscreen. Win+Shift+Arrow moves a window between screens.',
+  ],
+  iPad: [
+    'Plug the glasses into the USB-C port.',
+    'With windowing turned on, check Settings → Display & Brightness for the external display and drag a window onto it. Otherwise the iPad mirrors.',
+    'A game controller paired to the iPad also steers this hub.',
+  ],
+  iPhone: [
+    'Plug into the USB-C port and turn the phone sideways. The phone mirrors to the glasses.',
+    'In video apps, go full screen so the picture fills the glasses.',
+    'The glasses draw power from the phone, so charge up before long trips.',
+  ],
+  'The glasses': [
+    'Head-tracking modes (Pinned, Steady, Follow) are set on the glasses. This app cannot read or change them.',
+    'Pinned suits desk work, Follow suits walking around the menus, Steady suits travel.',
+    'With a controller: D-pad moves, A selects, B goes back, X plays or pauses, Y searches, LB/RB switch mode.',
+    'Keyboard: arrows move, Enter selects, Esc goes back, / searches, 1–4 switch mode, F is full screen.',
+  ],
+};
+const thisDevice = () => (isWindows ? 'Windows laptop' : /iPhone/.test(navigator.userAgent) ? 'iPhone' : isIOS ? 'iPad' : 'The glasses');
+
+function guide() {
+  let chosen = thisDevice();
+  const tabs = h('div', { class: 'seg', role: 'group', 'aria-label': 'Device' });
+  const steps = h('ol', { class: 'steps' });
+  const draw = () => {
+    tabs.replaceChildren(...Object.keys(GUIDES).map((name) => button(name, () => { chosen = name; draw(); tabs.querySelector('[aria-pressed="true"]').focus(); }, { 'aria-pressed': String(name === chosen) })));
+    steps.replaceChildren(...GUIDES[chosen].map((line) => h('li', {}, line)));
+  };
+  draw();
+  return h('div', { class: 'card' }, h('h3', {}, 'Get the best picture'), h('div', {}, tabs), steps);
+}
+
+const test = (label, mark, draw) => h('button', { type: 'button', onclick: () => pattern(draw) }, mark, h('span', {}, label));
+const dot = (color) => h('span', { class: 'dot', style: `--c:${color}` });
 
 export function glassesView() {
-  const info = `This screen reports ${Math.round(screen.width * devicePixelRatio)} × ${Math.round(screen.height * devicePixelRatio)} pixels. Window: ${innerWidth} × ${innerHeight} at ${devicePixelRatio}× scale.`;
-  return h('section', {},
-    h('h2', {}, 'Glasses'),
+  const info = `This screen reports ${Math.round(screen.width * devicePixelRatio)} × ${Math.round(screen.height * devicePixelRatio)} pixels. Window: ${innerWidth} × ${innerHeight} at ${+devicePixelRatio.toFixed(2)}× scale.`;
+  return h('div', {},
+    h('div', { class: 'page-head' }, h('div', {}, h('p', { class: 'eyebrow' }, 'Tune your display'), h('h1', {}, 'Glasses'))),
     h('div', { class: 'card' },
       h('h3', {}, 'Picture tests'),
-      h('div', { class: 'row' },
-        button('Screen edges', () => pattern(edges)), button('Sharpness', () => pattern(sharp)), button('3D test (SBS)', () => pattern(sbs)),
-        button('White', () => pattern(solid('#fff'))), button('Black', () => pattern(solid('#000'))), button('Red', () => pattern(solid('#f00'))), button('Green', () => pattern(solid('#0f0'))), button('Blue', () => pattern(solid('#00f')))),
+      h('div', { class: 'tests' },
+        test('Screen edges', icon('full'), edges), test('Sharpness', icon('search'), sharp), test('3D (side by side)', icon('glasses'), sbs),
+        test('White', dot('#fff'), solid('#fff')), test('Black', dot('#000'), solid('#000')), test('Red', dot('#f00'), solid('#f00')), test('Green', dot('#0f0'), solid('#0f0')), test('Blue', dot('#00f'), solid('#00f'))),
       h('p', { class: 'muted' }, 'Click, tap or press Escape to close a test. For the 3D test, switch the glasses to their 3D mode: you should see one picture with FRONT floating closest.'),
       h('p', { class: 'muted' }, info)),
-    !isIOS && h('div', { class: 'card' },
-      h('h3', {}, 'Laptop as remote'),
-      h('p', {}, 'Set Windows to Extend (Windows+P). Open a remote window, keep it on the laptop, then send this window to the glasses.'),
-      h('div', { class: 'row' }, button('1. Open remote', () => window.open('#remote', 'glasseshub-remote', 'popup,width=520,height=760')), button('2. Send to glasses', sendToScreen, { class: 'primary' }))),
-    h('div', { class: 'cols' },
-      tips('Windows laptop', [
-        'Plug into the USB-C / Thunderbolt port. Press Windows+P: Extend gives you a second screen, Duplicate mirrors.',
-        'Settings → System → Display → select the glasses → Advanced display: choose the highest refresh rate (up to 120 Hz).',
-        'Set the glasses to 1920 × 1080. For work, try 125% or 150% scale.',
-        'In Settings → System → Sound, choose the glasses as output.',
-        'In games, pick the glasses as the display and use fullscreen. Win+Shift+Arrow moves a window between screens.',
-      ]),
-      tips('iPad', [
-        'Plug the glasses into the USB-C port.',
-        'On iPadOS with windowing turned on, check Settings → Display & Brightness for the external display and drag a window onto it. Otherwise the iPad mirrors.',
-        'A game controller paired to the iPad also steers this hub.',
-      ]),
-      tips('iPhone', [
-        'Plug into the USB-C port and turn the phone sideways. The phone mirrors to the glasses.',
-        'In video apps, go full screen so the picture fills the glasses.',
-        'The glasses draw power from the phone, so lower the phone’s own brightness on long trips.',
-      ]),
-      tips('On the glasses themselves', [
-        'Head-tracking modes (Pinned, Steady, Follow) are set on the glasses. This app cannot read or change them.',
-        'Pinned suits desk work, Follow suits walking around the menus, Steady suits travel.',
-        isWindows ? 'An Xbox controller works here: D-pad moves, A selects, B goes back, LB/RB switch mode.' : 'Pair a controller: D-pad moves, A selects, B goes back, LB/RB switch mode.',
-      ])));
+    h('div', { class: 'cols', style: 'margin-top:1rem' },
+      !isIOS && h('div', { class: 'card' },
+        h('h3', {}, 'Laptop as remote'),
+        h('p', { class: 'muted' }, 'Set Windows to Extend (Windows+P). Open a remote window, keep it on the laptop, then send this window to the glasses.'),
+        h('div', { class: 'row' },
+          iconButton('remote', '1. Open remote', () => window.open('#remote', 'glasseshub-remote', 'popup,width=520,height=780'), {}, true),
+          iconButton('screen', '2. Send to glasses', sendToScreen, { class: 'primary' }, true))),
+      guide()));
 }
 
 export function remoteView() {
-  const key = (label, cmd, aria) => button(label, () => send(cmd), { 'aria-label': aria || label });
-  return h('section', {},
-    h('h2', { style: 'text-align:center' }, 'Remote'),
+  const key = (glyph, cmd, label, cls = '') => h('button', { type: 'button', class: cls, onclick: () => send(cmd), 'aria-label': label }, icon(glyph), h('span', {}, label));
+  return h('div', {},
+    h('h1', { style: 'text-align:center' }, 'Remote'),
     h('p', { class: 'muted', style: 'text-align:center' }, 'Controls the other Glasses Hub window on this computer.'),
     h('div', { class: 'remote-pad' },
-      key('Back', 'back'), key('▲', 'up', 'Up'), key('Home', 'home'),
-      key('◀', 'left', 'Left'), key('OK', 'ok'), key('▶', 'right', 'Right'),
-      key('Mode −', 'modeprev'), key('▼', 'down', 'Down'), key('Mode +', 'modenext'),
-      key('−10s', 'rew'), key('Play / Pause', 'playpause'), key('+30s', 'ffw'),
-      key('Dimmer', 'dimmer'), key('Photos', 'photos'), key('Brighter', 'brighter')),
+      key('reset', 'back', 'Back'), key('up', 'up', 'Up'), key('home', 'home', 'Home'),
+      key('left', 'left', 'Left'), key('check', 'ok', 'OK', 'primary'), key('right', 'right', 'Right'),
+      key('prev', 'modeprev', 'Mode −'), key('down', 'down', 'Down'), key('next', 'modenext', 'Mode +'),
+      key('back10', 'rew', '−10s'), key('play', 'playpause', 'Play / Pause'), key('fwd30', 'ffw', '+30s'),
+      key('down', 'dimmer', 'Dimmer'), key('photos', 'photos', 'Photos'), key('up', 'brighter', 'Brighter')),
     h('p', { class: 'muted', style: 'text-align:center' }, 'Picking files, starting full screen and opening desktop apps must be done with the mouse in the glasses window.'));
 }

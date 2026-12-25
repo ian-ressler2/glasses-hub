@@ -1,5 +1,6 @@
 // Video/music player and photo slideshow. Files never leave the device.
-import { h, button, toast, keepAwake } from './ui.js';
+import { h, button, iconButton, setIcon, toast, keepAwake } from './ui.js';
+import { icon } from './icons.js';
 import { state, save } from './store.js';
 
 const RESUME_KEY = 'glasseshub.resume';
@@ -9,10 +10,13 @@ function storeResume(file, time, duration) {
   if (!file || !Number.isFinite(duration)) return;
   const map = readResume();
   if (time < 10 || time > duration - 20) delete map[fileKey(file)];
-  else map[fileKey(file)] = { t: Math.floor(time), at: Date.now() };
+  else map[fileKey(file)] = { t: Math.floor(time), d: Math.floor(duration), at: Date.now() };
   const newest = Object.entries(map).sort((a, b) => b[1].at - a[1].at).slice(0, 200);
   try { localStorage.setItem(RESUME_KEY, JSON.stringify(Object.fromEntries(newest))); } catch { /* storage full */ }
 }
+
+export const recentVideos = () => Object.entries(readResume()).sort((a, b) => b[1].at - a[1].at).slice(0, 6)
+  .map(([key, v]) => ({ name: key.slice(0, key.lastIndexOf('|')), time: v.t, progress: v.d ? v.t / v.d : 0 }));
 
 const stamp = (s) => {
   if (!Number.isFinite(s)) return '0:00';
@@ -41,6 +45,12 @@ async function readText(file) {
   catch { return new TextDecoder('windows-1252').decode(bytes); }
 }
 
+function acceptDrop(stage, onFiles) {
+  stage.addEventListener('dragover', (e) => { e.preventDefault(); stage.classList.add('drop'); });
+  stage.addEventListener('dragleave', () => stage.classList.remove('drop'));
+  stage.addEventListener('drop', (e) => { e.preventDefault(); stage.classList.remove('drop'); onFiles([...e.dataTransfer.files]); });
+}
+
 // Built once and reused, so your playlist survives moving around the app.
 let player;
 function buildPlayer() {
@@ -51,18 +61,62 @@ function buildPlayer() {
   let delay = 0;
   let url = '';
   let lastSave = 0;
+  let hideTimer;
 
   const video = h('video', { playsinline: true, preload: 'metadata' });
   const subs = h('div', { class: 'subs' });
-  const hint = h('div', { class: 'hint' }, 'Open video or music files from this device. Add .srt or .vtt subtitle files at the same time.');
-  const stage = h('div', { class: 'stage', tabindex: '0', 'aria-label': 'Video. Enter plays or pauses, left and right seek.' }, video, subs, hint);
-  const seek = h('input', { type: 'range', class: 'seek', min: 0, max: 1000, value: 0, 'aria-label': 'Seek' });
-  const time = h('span', {}, '0:00 / 0:00');
+  const empty = h('div', { class: 'empty' }, icon('film'), h('h2', {}, 'Your private cinema'),
+    h('p', { class: 'muted' }, 'Open or drop video and music files. Add .srt or .vtt subtitles at the same time.'),
+    iconButton('folder', 'Open files', (e) => { e.stopPropagation(); pick.click(); }, { class: 'primary' }, true));
+  const stage = h('div', { class: 'stage', tabindex: '0', 'aria-label': 'Video. Enter plays or pauses, left and right seek.' }, video, empty);
+  const seek = h('input', { type: 'range', min: 0, max: 1000, value: 0, 'aria-label': 'Seek' });
+  const time = h('span', { class: 'time' }, '0:00 / 0:00');
   const list = h('ul', { class: 'list' });
   const current = () => queue[index];
 
+  // Controls fade away while playing, and come back on any movement.
+  function poke() {
+    stage.classList.remove('idle');
+    clearTimeout(hideTimer);
+    hideTimer = setTimeout(() => {
+      if (video.paused) return;
+      if (osd.contains(document.activeElement)) stage.focus({ preventScroll: true });
+      stage.classList.add('idle');
+    }, 3500);
+  }
+
+  const toggle = () => { if (!current()) return; video.paused ? video.play() : video.pause(); };
+  const skip = (s) => { if (current()) { video.currentTime = Math.max(0, Math.min(video.duration || 0, video.currentTime + s)); poke(); } };
+  const setFull = (on) => { stage.classList.toggle('full', on); if (on) stage.focus(); poke(); };
+  function fullscreen() {
+    if (stage.classList.contains('full')) {
+      if (document.fullscreenElement) document.exitFullscreen();
+      setFull(false);
+    } else if (stage.requestFullscreen) {
+      setFull(true);
+      stage.requestFullscreen().catch(() => {});
+    } else if (video.webkitEnterFullscreen && current()) {
+      video.webkitEnterFullscreen(); // iPhone
+    } else setFull(true);
+  }
+  document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) setFull(false); });
+
+  const playButton = iconButton('play', 'Play', toggle, { class: 'primary' });
+  const osd = h('div', { class: 'osd', hidden: true, onclick: (e) => e.stopPropagation() }, seek,
+    h('div', { class: 'transport' }, time,
+      iconButton('prev', 'Previous', () => play(index - 1), { class: 'ghost' }),
+      iconButton('back10', 'Back 10 seconds', () => skip(-10), { class: 'ghost' }),
+      playButton,
+      iconButton('fwd30', 'Forward 30 seconds', () => skip(30), { class: 'ghost' }),
+      iconButton('next', 'Next', () => play(index + 1), { class: 'ghost' }),
+      h('span', { class: 'spacer' }, iconButton('full', 'Full screen', () => fullscreen(), { class: 'ghost' }))));
+  stage.append(osd, subs);
+  stage.addEventListener('pointermove', poke);
+  // On touch, the first tap only shows the controls.
+  stage.addEventListener('click', () => { if (stage.classList.contains('idle')) poke(); else { toggle(); poke(); } });
+
   function renderList() {
-    list.replaceChildren(...queue.map((file, i) => h('li', {}, button(file.name, () => play(i), { class: 'grow', 'aria-pressed': String(i === index) }))));
+    list.replaceChildren(...(queue.length > 1 ? queue.map((file, i) => h('li', {}, button(file.name, () => play(i), { class: 'grow', 'aria-pressed': String(i === index) }))) : []));
   }
 
   async function loadSubs(file) {
@@ -92,57 +146,35 @@ function buildPlayer() {
     URL.revokeObjectURL(url);
     url = URL.createObjectURL(file);
     video.src = url;
-    hint.hidden = true;
+    empty.hidden = true;
+    osd.hidden = false;
+    toolbar.hidden = false;
     const base = file.name.replace(/\.[^.]+$/, '').toLowerCase();
     const match = subFiles.find((s) => s.name.toLowerCase().startsWith(base)) || (queue.length === 1 ? subFiles[0] : null);
     loadSubs(match);
     video.addEventListener('loadedmetadata', () => {
       const saved = readResume()[fileKey(file)];
-      if (saved && saved.t < video.duration) { video.currentTime = saved.t; toast(`Resumed at ${stamp(saved.t)}`); }
+      if (saved && saved.t < video.duration) { video.currentTime = saved.t; toast(`Resumed at ${stamp(saved.t)}`, 5000, { label: 'Start over', run: () => { video.currentTime = 0; } }); }
     }, { once: true });
     video.play().catch(() => toast('Press Play to start'));
     if ('mediaSession' in navigator) navigator.mediaSession.metadata = new MediaMetadata({ title: file.name, artist: 'Glasses Hub' });
     renderList();
   }
 
-  const toggle = () => { if (!current()) return; video.paused ? video.play() : video.pause(); };
-  const skip = (s) => { if (current()) video.currentTime = Math.max(0, Math.min(video.duration || 0, video.currentTime + s)); };
-  const setFull = (on) => { stage.classList.toggle('full', on); exit.hidden = !on; if (on) stage.focus(); };
-  function fullscreen() {
-    if (stage.classList.contains('full')) {
-      if (document.fullscreenElement) document.exitFullscreen();
-      setFull(false);
-    } else if (stage.requestFullscreen) {
-      setFull(true);
-      stage.requestFullscreen().catch(() => {});
-    } else if (video.webkitEnterFullscreen && current()) {
-      video.webkitEnterFullscreen(); // iPhone
-    } else setFull(true);
+  function open(files) {
+    const media = files.filter((f) => !/\.(srt|vtt)$/i.test(f.name)).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+    const newSubs = files.filter((f) => /\.(srt|vtt)$/i.test(f.name));
+    subFiles = newSubs.concat(subFiles);
+    if (media.length) { queue = media; index = -1; play(0); stage.focus({ preventScroll: true }); }
+    else if (newSubs.length) loadSubs(newSubs[0]);
   }
-  document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) setFull(false); });
-
-  const exit = button('✕', (e) => { e.stopPropagation(); fullscreen(); }, { 'aria-label': 'Exit full screen', style: 'position:absolute;top:4%;right:4%;opacity:.5', hidden: true });
-  stage.append(exit);
-  stage.addEventListener('click', toggle);
-
-  const playButton = button('Play', toggle, { class: 'primary' });
-  const pick = h('input', {
-    type: 'file', multiple: true, hidden: true, accept: 'video/*,audio/*,.mkv,.srt,.vtt',
-    onchange: () => {
-      const files = [...pick.files];
-      const media = files.filter((f) => !/\.(srt|vtt)$/i.test(f.name)).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
-      const newSubs = files.filter((f) => /\.(srt|vtt)$/i.test(f.name));
-      subFiles = newSubs.concat(subFiles);
-      if (media.length) { queue = media; index = -1; play(0); }
-      else if (newSubs.length) loadSubs(newSubs[0]);
-      pick.value = '';
-    },
-  });
+  const pick = h('input', { type: 'file', multiple: true, hidden: true, accept: 'video/*,audio/*,.mkv,.srt,.vtt', onchange: () => { open([...pick.files]); pick.value = ''; } });
+  acceptDrop(stage, open);
 
   const speed = h('select', { 'aria-label': 'Speed', onchange: (e) => { video.playbackRate = +e.target.value; } },
-    [0.75, 1, 1.25, 1.5, 2].map((v) => h('option', { value: v, selected: v === 1 }, `${v}×`)));
+    [0.75, 1, 1.25, 1.5, 2].map((v) => h('option', { value: v, selected: v === 1 }, `${v}× speed`)));
   const fit = h('select', { 'aria-label': 'Picture fit', onchange: (e) => { stage.classList.remove('fill', 'stretch'); if (e.target.value) stage.classList.add(e.target.value); } },
-    h('option', { value: '' }, 'Fit'), h('option', { value: 'fill' }, 'Fill'), h('option', { value: 'stretch' }, 'Stretch (3D half-SBS)'));
+    h('option', { value: '' }, 'Fit picture'), h('option', { value: 'fill' }, 'Fill screen'), h('option', { value: 'stretch' }, 'Stretch (3D half-SBS)'));
   const nudge = (s) => () => { delay += s; syncNativeTrack(); toast(`Subtitle delay ${delay.toFixed(1)}s`); };
   const resize = (s) => () => { state.settings.subscale = Math.min(2.5, Math.max(0.7, state.settings.subscale + s)); save(); document.documentElement.style.setProperty('--subscale', state.settings.subscale); };
 
@@ -150,13 +182,15 @@ function buildPlayer() {
     const t = video.currentTime;
     const cue = cues.filter((c) => t >= c.start + delay && t <= c.end + delay).map((c) => c.text).join('\n');
     if (subs.textContent !== cue) subs.textContent = cue;
-    if (document.activeElement !== seek) seek.value = video.duration ? (t / video.duration) * 1000 : 0;
+    const ratio = video.duration ? t / video.duration : 0;
+    if (document.activeElement !== seek) seek.value = ratio * 1000;
+    seek.style.setProperty('--p', `${ratio * 100}%`);
     time.textContent = `${stamp(t)} / ${stamp(video.duration)}`;
     if (Date.now() - lastSave > 5000) { lastSave = Date.now(); storeResume(current(), t, video.duration); }
   });
-  seek.addEventListener('input', () => { if (video.duration) video.currentTime = (seek.value / 1000) * video.duration; });
-  video.addEventListener('play', () => { playButton.textContent = 'Pause'; keepAwake('video', true); });
-  video.addEventListener('pause', () => { playButton.textContent = 'Play'; keepAwake('video', false); storeResume(current(), video.currentTime, video.duration); });
+  seek.addEventListener('input', () => { if (video.duration) video.currentTime = (seek.value / 1000) * video.duration; poke(); });
+  video.addEventListener('play', () => { setIcon(playButton, 'pause', 'Pause'); keepAwake('video', true); poke(); });
+  video.addEventListener('pause', () => { setIcon(playButton, 'play', 'Play'); keepAwake('video', false); storeResume(current(), video.currentTime, video.duration); poke(); });
   video.addEventListener('ended', () => { storeResume(current(), video.currentTime, video.duration); if (index < queue.length - 1) play(index + 1); });
   video.addEventListener('error', () => { if (current()) toast('This browser cannot play that file. MP4 (H.264 or HEVC) works best; many MKV files will not open.', 7000); });
   window.addEventListener('pagehide', () => storeResume(current(), video.currentTime, video.duration));
@@ -166,14 +200,22 @@ function buildPlayer() {
     for (const [name, fn] of Object.entries(actions)) { try { navigator.mediaSession.setActionHandler(name, fn); } catch { /* unsupported */ } }
   }
 
-  const root = h('section', {},
-    stage,
-    h('div', { class: 'controls' }, button('Open files', () => pick.click()), playButton, button('−10s', () => skip(-10)), button('+30s', () => skip(30)), button('Full screen', fullscreen), seek, time),
-    h('div', { class: 'controls' }, button('Previous', () => play(index - 1)), button('Next', () => play(index + 1)), speed, fit,
-      button('Subs −0.5s', nudge(-0.5)), button('Subs +0.5s', nudge(0.5)), button('Subs smaller', resize(-0.15)), button('Subs bigger', resize(0.15))),
-    list, pick);
+  const recent = h('div', {});
+  function drawRecent() {
+    const items = recentVideos();
+    recent.replaceChildren(...(items.length ? [
+      h('div', { class: 'section-head' }, h('h2', {}, 'Continue watching'), h('p', { class: 'muted' }, 'Pick the same file again to resume')),
+      h('div', { class: 'actions' }, items.map((v) => h('button', { type: 'button', class: 'action resume-item', onclick: () => pick.click() },
+        h('span', {}, v.name), h('small', {}, `Stopped at ${stamp(v.time)}`), h('div', { class: 'meter' }, h('i', { style: `width:${Math.round(v.progress * 100)}%` }))))),
+    ] : []));
+  }
 
-  return { root, stage, toggle, skip, fullscreen, video };
+  const toolbar = h('div', { class: 'row toolbar', hidden: true }, iconButton('folder', 'Open files', () => pick.click(), {}, true), speed, fit,
+      iconButton('captions', 'Subtitles earlier', nudge(-0.5), {}, true), iconButton('captions', 'Subtitles later', nudge(0.5), {}, true),
+      button('A−', resize(-0.15), { 'aria-label': 'Smaller subtitles' }), button('A+', resize(0.15), { 'aria-label': 'Bigger subtitles' }));
+  const root = h('div', {}, stage, toolbar, list, recent, pick);
+
+  return { view: () => { drawRecent(); return root; }, stage, toggle, skip, fullscreen, poke, video };
 }
 
 export const getPlayer = () => (player ||= buildPlayer());
@@ -185,27 +227,32 @@ function buildSlideshow() {
   let timer = null;
   let url = '';
   const img = h('img', { alt: '', hidden: true });
-  const hint = h('div', { class: 'hint' }, 'Pick photos from this device to start a slideshow.');
-  const stage = h('div', { class: 'stage', tabindex: '0', 'aria-label': 'Slideshow. Left and right change photo.' }, img, hint);
-  const count = h('span', {});
-  const playButton = button('Play', () => toggle(), { class: 'primary' });
+  const empty = h('div', { class: 'empty' }, icon('photos'), h('h2', {}, 'Slideshow'),
+    h('p', { class: 'muted' }, 'Pick or drop photos from this device.'),
+    iconButton('folder', 'Pick photos', (e) => { e.stopPropagation(); pick.click(); }, { class: 'primary' }, true));
+  const stage = h('div', { class: 'stage', tabindex: '0', 'aria-label': 'Slideshow. Left and right change photo.' }, img, empty);
+  const count = h('span', { class: 'muted' });
+  const playButton = iconButton('play', 'Play', () => toggle(), { class: 'primary' });
 
   function draw() {
     if (!files.length) return;
     URL.revokeObjectURL(url);
     url = URL.createObjectURL(files[i]);
-    img.src = url;
-    img.hidden = false;
-    hint.hidden = true;
+    // A fresh element each time gives a soft cross-fade.
+    const next = img.cloneNode();
+    next.hidden = false;
+    next.src = url;
+    stage.querySelector('img').replaceWith(next);
+    empty.hidden = true;
     count.textContent = `${i + 1} of ${files.length}`;
   }
   const step = (n) => { if (!files.length) return; i = (i + n + files.length) % files.length; draw(); };
-  function stop() { clearInterval(timer); timer = null; playButton.textContent = 'Play'; keepAwake('slides', false); }
+  function stop() { clearInterval(timer); timer = null; setIcon(playButton, 'play', 'Play'); keepAwake('slides', false); }
   function start() {
     if (!files.length) return;
     clearInterval(timer);
     timer = setInterval(() => step(1), state.settings.slideSec * 1000);
-    playButton.textContent = 'Pause';
+    setIcon(playButton, 'pause', 'Pause');
     keepAwake('slides', true);
   }
   const toggle = () => (timer ? stop() : start());
@@ -217,14 +264,21 @@ function buildSlideshow() {
   document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) setFull(false); });
   stage.addEventListener('click', () => (stage.classList.contains('full') ? fullscreen() : toggle()));
 
-  const pick = h('input', { type: 'file', multiple: true, hidden: true, accept: 'image/*', onchange: () => { if (!pick.files.length) return; files = [...pick.files]; i = 0; draw(); start(); pick.value = ''; } });
+  function open(chosen) {
+    const images = chosen.filter((f) => f.type.startsWith('image/'));
+    if (!images.length) return;
+    files = images; i = 0; toolbar.hidden = false; draw(); start();
+  }
+  const pick = h('input', { type: 'file', multiple: true, hidden: true, accept: 'image/*', onchange: () => { open([...pick.files]); pick.value = ''; } });
+  acceptDrop(stage, open);
   const seconds = h('select', { 'aria-label': 'Seconds per photo', onchange: (e) => { state.settings.slideSec = +e.target.value; save(); if (timer) start(); } },
     [4, 8, 15, 30, 60].map((v) => h('option', { value: v, selected: v === state.settings.slideSec }, `${v} seconds`)));
   const shuffle = () => { for (let n = files.length - 1; n > 0; n--) { const j = Math.floor(Math.random() * (n + 1)); [files[n], files[j]] = [files[j], files[n]]; } i = 0; draw(); };
 
-  const root = h('section', {}, stage,
-    h('div', { class: 'controls' }, button('Pick photos', () => pick.click()), playButton, button('◀', () => step(-1), { 'aria-label': 'Previous photo' }), button('▶', () => step(1), { 'aria-label': 'Next photo' }), button('Shuffle', shuffle), button('Full screen', fullscreen), seconds, count),
-    pick);
+  const toolbar = h('div', { class: 'row toolbar', hidden: true }, iconButton('folder', 'Pick photos', () => pick.click(), {}, true),
+      iconButton('left', 'Previous photo', () => step(-1)), playButton, iconButton('right', 'Next photo', () => step(1)),
+      iconButton('shuffle', 'Shuffle', shuffle), iconButton('full', 'Full screen', fullscreen), seconds, count);
+  const root = h('div', {}, stage, toolbar, pick);
   return { root, stage, toggle, step, stop, fullscreen };
 }
 

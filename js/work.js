@@ -1,5 +1,6 @@
-// Notes, to-do list and focus timer.
-import { h, button, toast, keepAwake } from './ui.js';
+// Focus timer, to-do list and notes.
+import { h, button, iconButton, setIcon, toast, keepAwake } from './ui.js';
+import { icon } from './icons.js';
 import { state, save, uid } from './store.js';
 
 const TIMER_KEY = 'glasseshub.timer';
@@ -26,19 +27,35 @@ function chime() {
   });
 }
 
-const label = h('div', { class: 'muted', style: 'text-align:center' });
+const NS = 'http://www.w3.org/2000/svg';
+const LENGTH = 2 * Math.PI * 54;
+const circle = (cls) => {
+  const c = document.createElementNS(NS, 'circle');
+  Object.entries({ cx: 60, cy: 60, r: 54, class: cls }).forEach(([k, v]) => c.setAttribute(k, v));
+  return c;
+};
+const svg = document.createElementNS(NS, 'svg');
+svg.setAttribute('viewBox', '0 0 120 120');
+svg.setAttribute('aria-hidden', 'true');
+const arc = circle('fill');
+arc.style.strokeDasharray = LENGTH;
+svg.append(circle('track'), arc);
+
+const label = h('div', { class: 'eyebrow' });
 const display = h('div', { class: 'big-time' });
-const startButton = button('Start', () => {
+const ring = h('div', { class: 'ring' }, svg, h('div', {}, display, label));
+const startButton = iconButton('play', 'Start', () => {
   audio ||= new (window.AudioContext || window.webkitAudioContext)();
   audio.resume();
   if (timer.end) { timer.left = remaining(); timer.end = 0; }
   else { timer.end = Date.now() + remaining(); timer.left = 0; }
   saveTimer();
   tick();
-}, { class: 'primary' });
+}, { class: 'primary' }, true);
 
 function setPhase(phase) { timer = { phase, end: 0, left: 0 }; saveTimer(); tick(); }
 
+let shownRunning = null;
 export function tick() {
   if (timer.end && remaining() === 0) {
     const next = timer.phase === 'focus' ? 'break' : 'focus';
@@ -50,30 +67,58 @@ export function tick() {
   const s = Math.ceil(remaining() / 1000);
   display.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
   label.textContent = timer.phase === 'focus' ? 'Focus' : 'Break';
-  startButton.textContent = timer.end ? 'Pause' : 'Start';
-  keepAwake('timer', !!timer.end);
+  arc.style.strokeDashoffset = LENGTH * (1 - Math.min(1, remaining() / full()));
+  const running = !!timer.end;
+  if (running !== shownRunning) { shownRunning = running; setIcon(startButton, running ? 'pause' : 'play', running ? 'Pause' : 'Start'); }
+  keepAwake('timer', running);
 }
 setInterval(tick, 500);
 
 export function workView() {
-  const minutes = (key, text) => h('label', { class: 'field' }, text, h('input', { type: 'number', min: 1, max: 180, value: state.settings[key], onchange: (e) => { const v = Math.round(+e.target.value); if (v >= 1 && v <= 180) { state.settings[key] = v; save(); tick(); } } }));
+  const presets = h('div', { class: 'seg', role: 'group', 'aria-label': 'Focus length' });
+  const drawPresets = () => presets.replaceChildren(...[[15, 3], [25, 5], [50, 10]].map(([f, b]) => button(`${f} / ${b}`, () => {
+    state.settings.focusMin = f; state.settings.breakMin = b; save(); setPhase('focus'); drawPresets(); minutes.forEach((m) => m.sync()); presets.querySelector('[aria-pressed="true"]').focus();
+  }, { 'aria-pressed': String(state.settings.focusMin === f && state.settings.breakMin === b) })));
+
+  const minutes = [['focusMin', 'Focus minutes'], ['breakMin', 'Break minutes']].map(([key, text]) => {
+    const input = h('input', { type: 'number', min: 1, max: key === 'focusMin' ? 180 : 60, value: state.settings[key], onchange: (e) => { const v = Math.round(+e.target.value); if (v >= 1 && v <= +e.target.max) { state.settings[key] = v; save(); tick(); drawPresets(); } } });
+    return { el: h('label', { class: 'setting grow' }, text, input), sync: () => { input.value = state.settings[key]; } };
+  });
+  drawPresets();
 
   const list = h('ul', { class: 'list' });
-  const draw = () => list.replaceChildren(...state.todos.map((item) => h('li', {},
-    button((item.done ? '☑ ' : '☐ ') + item.text, () => { item.done = !item.done; save(); draw(); }, { class: 'grow' + (item.done ? ' done' : '') }),
-    button('✕', () => { state.todos = state.todos.filter((x) => x !== item); save(); draw(); }, { 'aria-label': `Delete ${item.text}` }))));
+  const count = h('p', { class: 'muted' });
+  const bar = h('i', {});
+  function draw() {
+    const done = state.todos.filter((t) => t.done).length;
+    count.textContent = state.todos.length ? `${done} of ${state.todos.length} done` : 'Nothing on the list yet.';
+    bar.style.width = state.todos.length ? `${(done / state.todos.length) * 100}%` : '0';
+    list.replaceChildren(...state.todos.map((item, i) => h('li', {},
+      h('button', { type: 'button', class: 'grow' + (item.done ? ' done' : ''), 'aria-pressed': 'false', onclick: () => { item.done = !item.done; save(); draw(); list.children[i]?.firstChild.focus(); } },
+        h('span', { class: 'check' }, item.done && icon('check')), h('span', {}, item.text)),
+      iconButton('close', `Delete ${item.text}`, () => {
+        state.todos.splice(i, 1); save(); draw();
+        toast('Task deleted', 5000, { label: 'Undo', run: () => { state.todos.splice(i, 0, item); save(); draw(); } });
+      }, { class: 'ghost' }))));
+  }
   draw();
 
-  const entry = h('input', { class: 'grow', placeholder: 'Add a task', 'aria-label': 'New task', maxlength: 300 });
-  const form = h('form', { class: 'row', onsubmit: (e) => { e.preventDefault(); const text = entry.value.trim(); if (!text) return; state.todos.push({ id: uid(), text, done: false }); entry.value = ''; save(); draw(); } }, entry, h('button', { type: 'submit' }, 'Add'));
+  const entry = h('input', { class: 'grow', placeholder: 'Add a task', 'aria-label': 'New task', maxlength: 300, enterkeyhint: 'done' });
+  const form = h('form', { class: 'row', onsubmit: (e) => { e.preventDefault(); const text = entry.value.trim(); if (!text) return; state.todos.push({ id: uid(), text, done: false }); entry.value = ''; save(); draw(); } }, entry, iconButton('plus', 'Add task', () => form.requestSubmit(), { class: 'primary' }));
 
+  const saved = h('p', { class: 'muted' }, 'Saved on this device');
+
+  shownRunning = null;
   tick();
-  return h('section', { class: 'cols' },
-    h('div', { class: 'card' }, h('h3', {}, 'Focus timer'), label, display,
-      h('div', { class: 'row', style: 'justify-content:center' }, startButton, button('Reset', () => setPhase(timer.phase)), button('Switch', () => setPhase(timer.phase === 'focus' ? 'break' : 'focus'))),
-      h('div', { class: 'cols' }, minutes('focusMin', 'Focus minutes'), minutes('breakMin', 'Break minutes'))),
-    h('div', { class: 'card' }, h('h3', {}, 'To-do'), form, list,
-      button('Clear done', () => { state.todos = state.todos.filter((x) => !x.done); save(); draw(); })),
-    h('div', { class: 'card' }, h('h3', {}, 'Notes'),
-      h('textarea', { 'aria-label': 'Notes', placeholder: 'Type here. Saved automatically on this device.', oninput: (e) => { state.notes = e.target.value; save(); } }, state.notes)));
+  return h('div', {},
+    h('div', { class: 'page-head' }, h('div', {}, h('p', { class: 'eyebrow' }, 'Work mode'), h('h1', {}, 'Focus'))),
+    h('div', { class: 'cols' },
+      h('div', { class: 'card' }, ring,
+        h('div', { class: 'row', style: 'justify-content:center' }, startButton, iconButton('reset', 'Reset', () => setPhase(timer.phase)), iconButton('next', 'Skip to next', () => setPhase(timer.phase === 'focus' ? 'break' : 'focus'))),
+        h('div', { class: 'row', style: 'justify-content:center' }, presets),
+        h('div', { class: 'row' }, minutes.map((m) => m.el))),
+      h('div', { class: 'card' }, h('h3', {}, 'To-do'), form, h('div', { class: 'meter' }, bar), count, list,
+        button('Clear done', () => { const before = state.todos; state.todos = before.filter((x) => !x.done); save(); draw(); if (before.length !== state.todos.length) toast('Cleared finished tasks', 5000, { label: 'Undo', run: () => { state.todos = before; save(); draw(); } }); }, { class: 'ghost' })),
+      h('div', { class: 'card' }, h('h3', {}, 'Notes'),
+        h('textarea', { 'aria-label': 'Notes', placeholder: 'Type here…', oninput: (e) => { state.notes = e.target.value; save(); } }, state.notes), saved)));
 }

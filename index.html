@@ -17,10 +17,11 @@
   <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
+  <div id="glow" aria-hidden="true"></div>
   <div id="app">
     <header id="top">
-      <nav id="modes" aria-label="Modes"></nav>
-      <div id="status"><button id="weather" class="chip" type="button"></button><div id="clock" aria-live="off"></div></div>
+      <nav id="modes" class="seg" aria-label="Modes"></nav>
+      <div id="status"><button id="search" type="button" class="icon-btn" aria-label="Search" title="Search (/)"></button><button id="weather" type="button"></button><div id="clock" aria-live="off"></div></div>
     </header>
     <main id="view"></main>
     <nav id="dock" aria-label="Sections"></nav>

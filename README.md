@@ -8,6 +8,7 @@ Built for the RayNeo GT Max, works with any glasses that show your device's scre
 - Notes, to-do list, focus timer, clock and weather
 - Screen edge, sharpness, colour and side-by-side 3D tests
 - Touch, mouse, keyboard arrows and game controllers
+- Quick search (press / or Ctrl+K), paste-to-add links, swipe between modes, undo on delete
 - Installable and works offline. No accounts, API keys, tracking or paid services
 
 ## Run it on your computer
