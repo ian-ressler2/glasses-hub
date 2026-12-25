@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; height: 100vh; display: flex; align-items: center; gap: .5rem; padding: 0 .7rem; background: #000; color: #f7f7fa; font: 600 15px "Segoe UI Variable Display", "Segoe UI", sans-serif; overflow: hidden; user-select: none; }
+  button { font: inherit; color: inherit; background: #17171d; border: 1px solid rgba(255, 255, 255, .12); border-radius: 99px; height: 42px; min-width: 42px; padding: 0 14px; cursor: pointer; white-space: nowrap; }
+  button:hover { background: #24242d; }
+  button:focus-visible { outline: 3px solid #ffd60a; outline-offset: 1px; }
+  .accent { background: #ffd60a; color: #07070a; border-color: #ffd60a; }
+  .accent:hover { background: #ffe14d; }
+  nav { flex: 1; min-width: 0; display: flex; gap: .35rem; overflow-x: auto; scrollbar-width: none; }
+</style>
+<body>
+  <button class="accent" data-cmd="go:home" title="Hub home (Ctrl+H)">Hub</button>
+  <button data-cmd="back" title="Back" aria-label="Back">&#8592;</button>
+  <button data-cmd="reload" title="Reload" aria-label="Reload">&#8635;</button>
+  <nav aria-label="Services">
+    <button data-cmd="go:https://www.youtube.com/">YouTube</button>
+    <button data-cmd="go:https://open.spotify.com/">Spotify</button>
+    <button data-cmd="go:https://music.apple.com/">Apple Music</button>
+    <button data-cmd="go:https://www.netflix.com/">Netflix</button>
+    <button data-cmd="go:https://www.disneyplus.com/">Disney+</button>
+    <button data-cmd="go:https://www.hulu.com/">Hulu</button>
+    <button data-cmd="go:https://www.hbomax.com/">Max</button>
+    <button data-cmd="go:https://www.primevideo.com/">Prime</button>
+    <button data-cmd="go:https://tv.apple.com/">Apple TV+</button>
+    <button data-cmd="go:https://www.peacocktv.com/">Peacock</button>
+    <button data-cmd="go:https://www.paramountplus.com/">Paramount+</button>
+    <button data-cmd="go:https://www.crunchyroll.com/">Crunchyroll</button>
+    <button data-cmd="go:https://www.twitch.tv/">Twitch</button>
+  </nav>
+  <button data-cmd="rew" title="Back">&#171; 10</button>
+  <button class="accent" data-cmd="play" title="Play or pause" aria-label="Play or pause">&#9654;&#10074;&#10074;</button>
+  <button data-cmd="ffw" title="Forward">30 &#187;</button>
+  <button data-cmd="screen" title="Move to the other screen">To glasses</button>
+  <button data-cmd="full" title="Full screen (F11)">Full</button>
+  <script>
+    document.addEventListener('click', (e) => {
+      const button = e.target.closest('button');
+      if (button) window.chrome.webview.postMessage(button.dataset.cmd);
+    });
+  </script>
+</body>
+</html>

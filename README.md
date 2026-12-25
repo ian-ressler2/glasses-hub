@@ -13,6 +13,16 @@ Built for the RayNeo GT Max, works with any glasses that show your device's scre
 - Quick search (press / or Ctrl+K), paste-to-add links, swipe between modes, undo on delete
 - Installable and works offline. No accounts, API keys, tracking or paid services
 
+## Windows app
+
+One window for the hub and the real service sites (YouTube, Spotify, Apple Music, Netflix and more), with play and skip buttons, full screen and a "To glasses" button. It uses the WebView2 runtime built into Windows 11, and you sign in on each service's own page.
+
+Build it (downloads Microsoft's WebView2 SDK from nuget.org, then uses the C# compiler included with Windows):
+
+    powershell -File windows\build.ps1
+
+The app is written to `GlassesHub` in your user folder. To point it at your own copy of the web app, change `Home` in `windows/GlassesHub.cs`.
+
 ## Run it on your computer
 
     python -m http.server 8000
