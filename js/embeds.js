@@ -2,6 +2,7 @@
 // The frame lives outside the page area, so it keeps playing while you move around.
 import { h, iconButton, button, setIcon, toast } from './ui.js';
 import { icon } from './icons.js';
+import { browser } from './browse.js';
 import { state, save, cleanUrl } from './store.js';
 
 // Turns an ordinary share link into the service's official player, or null.
@@ -28,7 +29,7 @@ export function parseEmbed(input) {
   }
   if (host === 'music.apple.com' || host === 'podcasts.apple.com') {
     if (parts.length < 3) return null;
-    return out(host === 'music.apple.com' ? 'Apple Music' : 'Apple Podcasts', `https://embed.${host}${u.pathname}${u.search}`, { audio: true });
+    return out(host === 'music.apple.com' ? 'Apple Music' : 'Apple Podcasts', `https://embed.${host}${u.pathname}${u.search}${u.search ? '&' : '?'}theme=dark`, { audio: true });
   }
   if (host === 'twitch.tv') {
     const q = new URLSearchParams({ parent: location.hostname });
@@ -190,11 +191,25 @@ export function mediaView() {
       save(); draw(); input.value = ''; name.value = ''; toast('Saved');
     }, {}, true)));
 
+  const keep = (url, title) => {
+    if (state.library.some((x) => x.url === url)) return;
+    state.library.unshift({ name: title.slice(0, 60), url });
+    save(); draw();
+  };
+  const playUrl = (url, title) => {
+    const e = parseEmbed(url);
+    if (!e) return toast('That one cannot be played here.');
+    playEmbed(e, title);
+    document.getElementById('view').scrollTop = 0;
+  };
+  const catalogue = browser(playUrl, keep);
+
   return h('div', {},
     h('div', { class: 'page-head' }, h('div', {}, h('p', { class: 'eyebrow' }, 'Plays inside the app'), h('h1', {}, 'Media'))),
-    form,
+    catalogue,
     h('div', { class: 'section-head' }, h('h2', {}, 'Your library')), saved,
-    h('div', { class: 'section-head' }, h('h2', {}, 'Find something to play'), h('p', { class: 'muted' }, 'Browse there, copy the link, paste it above')),
+    h('details', { class: 'more' }, h('summary', {}, 'Play something from YouTube, Spotify, Twitch and others by link'), form,
+    h('div', { class: 'section-head' }, h('h2', {}, 'Find something to play'), h('p', { class: 'muted' }, 'Open it there, then copy its share link')),
     h('div', { class: 'actions' }, EXAMPLES.map(([title, sub, url]) => h('a', { class: 'btn action', href: url, target: '_blank', rel: 'noopener noreferrer' }, icon('search'), h('span', {}, title, h('small', {}, sub))))),
-    h('p', { class: 'muted', style: 'margin-top:1rem' }, 'Netflix, Disney+, Hulu, Max, Prime Video, Apple TV+, Peacock, Paramount+ and Crunchyroll don’t allow playing inside other apps, so their tiles open the real thing. Music players may give short previews until the service recognises your sign-in; some browsers block that inside another app.'));
+    h('p', { class: 'muted', style: 'margin-top:1rem' }, 'Netflix, Disney+, Hulu, Max, Prime Video, Apple TV+, Peacock, Paramount+ and Crunchyroll don’t allow playing inside other apps, so their tiles open the real thing. Music players may give short previews until the service recognises your sign-in; some browsers block that inside another app.')));
 }
