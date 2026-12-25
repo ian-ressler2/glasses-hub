@@ -1,5 +1,5 @@
 // Offline support: try the network so updates arrive, fall back to the saved copy.
-const CACHE = 'glasses-hub-v4';
+const CACHE = 'glasses-hub-v5';
 const FILES = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/store.js', 'js/ui.js', 'js/icons.js', 'js/embeds.js', 'js/browse.js', 'js/media.js', 'js/work.js', 'js/weather.js', 'js/glasses.js', 'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', (e) => {

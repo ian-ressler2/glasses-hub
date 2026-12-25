@@ -24,6 +24,14 @@ const transition = (fn) => {
   else fn();
 };
 
+// One tap for larger text and tiles, kept further from the edges of the lenses.
+function fit(text, tile, margin) {
+  Object.assign(state.settings, { text, tile, margin });
+  save();
+  applySettings();
+  render();
+}
+
 function applySettings() {
   const s = state.settings;
   const root = document.documentElement.style;
@@ -312,7 +320,9 @@ function settingsView() {
         slider('text', 'Text size', 0.8, 1.8, 0.05, percent),
         slider('tile', 'Tile size', 0.7, 1.8, 0.05, percent),
         slider('margin', 'Edge margin', 0, 12, 1, (v) => `${v}%`),
-        choice('layout', 'Tile layout', [['grid', 'Grid'], ['row', 'Row'], ['list', 'List']])),
+        choice('layout', 'Tile layout', [['grid', 'Grid'], ['row', 'Row'], ['list', 'List']]),
+        h('p', { class: 'muted' }, 'Hard to read, or edges cut off in the glasses?'),
+        h('div', { class: 'row' }, button('Fit for glasses', () => fit(1.25, 1.15, 7), { class: 'primary' }), button('Standard size', () => fit(1, 1, 4), { class: 'ghost' }))),
       h('div', { class: 'card' }, h('h3', {}, 'Comfort and style'),
         slider('dim', 'Night dimming', 0, 80, 5, (v) => `${v}%`),
         h('div', { class: 'setting' }, h('span', {}, 'Highlight colour'), swatches),
@@ -519,6 +529,7 @@ function poll(now) {
   requestAnimationFrame(poll);
 }
 window.addEventListener('gamepadconnected', () => {
+  if (window.chrome?.webview) return; // the Windows app handles the controller itself
   toast('Controller connected. Y opens search.');
   if (!polling) { polling = true; requestAnimationFrame(poll); }
 });

@@ -21,7 +21,13 @@ Build it (downloads Microsoft's WebView2 SDK from nuget.org, then uses the C# co
 
     powershell -File windows\build.ps1
 
-The app is written to `GlassesHub` in your user folder. To point it at your own copy of the web app, change `Home` in `windows/GlassesHub.cs`.
+The app is written to `GlassesHub` in your user folder. **In the glasses:** `A−` / `A+` changes the size of everything, including the service sites, and **Edges** adds a black border so nothing sits in the blurry corners. Both are remembered.
+
+**Keys:** `F2` services, `F7` back 10s, `F8` play/pause, `F9` forward 30s, `F11` full screen, `Ctrl+H` hub.
+
+**Xbox-style controller:** left stick moves the pointer, right stick scrolls, d-pad moves between items, `A` selects, `B` goes back, `X` plays/pauses, `Y` opens services, bumpers skip, `Menu` goes to the hub, `View` is full screen. On cloud game sites the controller is left to the game; hold `Menu` and press `View` to leave.
+
+To point it at your own copy of the web app, change `Home` in `windows/GlassesHub.cs`.
 
 ## Run it on your computer
 

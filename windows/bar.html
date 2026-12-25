@@ -3,18 +3,36 @@
 <meta charset="utf-8">
 <style>
   * { box-sizing: border-box; }
-  body { margin: 0; height: 100vh; display: flex; align-items: center; gap: .5rem; padding: 0 .7rem; background: #000; color: #f7f7fa; font: 600 15px "Segoe UI Variable Display", "Segoe UI", sans-serif; overflow: hidden; user-select: none; }
-  button { font: inherit; color: inherit; background: #17171d; border: 1px solid rgba(255, 255, 255, .12); border-radius: 99px; height: 42px; min-width: 42px; padding: 0 14px; cursor: pointer; white-space: nowrap; }
-  button:hover { background: #24242d; }
-  button:focus-visible { outline: 3px solid #ffd60a; outline-offset: 1px; }
+  body { margin: 0; height: 100vh; background: #000; color: #f7f7fa; font: 600 20px "Segoe UI Variable Display", "Segoe UI", sans-serif; overflow: hidden; user-select: none; }
+  button { font: inherit; color: inherit; background: #17171d; border: 2px solid rgba(255, 255, 255, .16); border-radius: 99px; height: 58px; min-width: 58px; padding: 0 20px; cursor: pointer; white-space: nowrap; }
+  button:hover { background: #262630; }
+  button:focus-visible { outline: 4px solid #ffd60a; outline-offset: 1px; }
   .accent { background: #ffd60a; color: #07070a; border-color: #ffd60a; }
   .accent:hover { background: #ffe14d; }
-  nav { flex: 1; min-width: 0; display: flex; gap: .35rem; overflow-x: auto; scrollbar-width: none; }
+  header { height: 76px; display: flex; align-items: center; justify-content: center; gap: .5rem; padding: 0 .5rem; }
+  .gap { flex: 1; }
+  nav { display: none; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: .5rem; padding: .4rem .5rem; max-height: calc(100vh - 76px); overflow-y: auto; }
+  nav button { border-radius: 18px; }
+  .open nav { display: grid; }
+  /* narrow windows drop the extras so the main buttons stay large */
+  @media (max-width: 900px) { .extra { display: none; } button { padding: 0 12px; } }
 </style>
 <body>
-  <button class="accent" data-cmd="go:home" title="Hub home (Ctrl+H)">Hub</button>
-  <button data-cmd="back" title="Back" aria-label="Back">&#8592;</button>
-  <button data-cmd="reload" title="Reload" aria-label="Reload">&#8635;</button>
+  <header>
+    <button data-cmd="go:home" title="Hub home (Ctrl+H)">Hub</button>
+    <button data-cmd="back" title="Back" aria-label="Back">&#8592;</button>
+    <button id="services" class="accent" data-cmd="menu" title="Services (F2)" aria-expanded="false">Services &#9662;</button>
+    <span class="gap"></span>
+    <button data-cmd="rew" title="Back 10 seconds (F7)">&#171; 10</button>
+    <button data-cmd="play" title="Play or pause (F8)" aria-label="Play or pause">&#9654;&#10074;&#10074;</button>
+    <button data-cmd="ffw" title="Forward 30 seconds (F9)">30 &#187;</button>
+    <span class="gap"></span>
+    <button data-cmd="smaller" title="Smaller" aria-label="Smaller">A&#8722;</button>
+    <button data-cmd="bigger" title="Bigger" aria-label="Bigger">A+</button>
+    <button id="edges" class="extra" data-cmd="edges" title="Black border around the screen">Edges</button>
+    <button data-cmd="screen" title="Move to the other screen">To glasses</button>
+    <button data-cmd="full" title="Full screen (F11)">Full</button>
+  </header>
   <nav aria-label="Services">
     <button data-cmd="go:https://www.youtube.com/">YouTube</button>
     <button data-cmd="go:https://open.spotify.com/">Spotify</button>
@@ -23,22 +41,38 @@
     <button data-cmd="go:https://www.disneyplus.com/">Disney+</button>
     <button data-cmd="go:https://www.hulu.com/">Hulu</button>
     <button data-cmd="go:https://www.hbomax.com/">Max</button>
-    <button data-cmd="go:https://www.primevideo.com/">Prime</button>
+    <button data-cmd="go:https://www.primevideo.com/">Prime Video</button>
     <button data-cmd="go:https://tv.apple.com/">Apple TV+</button>
     <button data-cmd="go:https://www.peacocktv.com/">Peacock</button>
     <button data-cmd="go:https://www.paramountplus.com/">Paramount+</button>
     <button data-cmd="go:https://www.crunchyroll.com/">Crunchyroll</button>
     <button data-cmd="go:https://www.twitch.tv/">Twitch</button>
+    <button data-cmd="reload">&#8635; Reload page</button>
   </nav>
-  <button data-cmd="rew" title="Back">&#171; 10</button>
-  <button class="accent" data-cmd="play" title="Play or pause" aria-label="Play or pause">&#9654;&#10074;&#10074;</button>
-  <button data-cmd="ffw" title="Forward">30 &#187;</button>
-  <button data-cmd="screen" title="Move to the other screen">To glasses</button>
-  <button data-cmd="full" title="Full screen (F11)">Full</button>
   <script>
+    const items = () => [...document.querySelectorAll('nav button')];
+    function setMenu(open) {
+      document.body.classList.toggle('open', open);
+      document.getElementById('services').setAttribute('aria-expanded', open);
+      if (open) items()[0].focus(); else document.activeElement.blur();
+    }
+    function setStatus(size, edge) {
+      document.getElementById('edges').textContent = 'Edges ' + edge + '%';
+      document.querySelector('[data-cmd="bigger"]').title = 'Bigger (now ' + size + '%)';
+    }
     document.addEventListener('click', (e) => {
       const button = e.target.closest('button');
       if (button) window.chrome.webview.postMessage(button.dataset.cmd);
+    });
+    // Arrow keys and the controller d-pad move around the services.
+    document.addEventListener('keydown', (e) => {
+      const list = items();
+      const i = list.indexOf(document.activeElement);
+      const columns = list.filter((b) => b.offsetTop === list[0].offsetTop).length;
+      const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -columns, ArrowDown: columns }[e.key];
+      if (!step || i < 0) return;
+      e.preventDefault();
+      list[Math.max(0, Math.min(list.length - 1, i + step))].focus();
     });
   </script>
 </body>
