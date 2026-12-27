@@ -65,7 +65,6 @@ namespace GlassesHub
             controller = new Controller(this);
             Load += async (s, e) => { Arrange(); await Start(); };
             Resize += (s, e) => Arrange();
-            DpiChanged += (s, e) => Arrange();
         }
 
         // Keeps the bar and the page inside the part of the lenses that is easy to see.
@@ -73,8 +72,18 @@ namespace GlassesHub
         {
             Padding = new Padding(ClientSize.Width * edge / 100, ClientSize.Height * edge / 100,
                                   ClientSize.Width * edge / 100, ClientSize.Height * edge / 100);
-            bar.Height = (menuOpen ? MenuHeight : BarHeight) * DeviceDpi / 96;
+            // Ask Windows for the real scaling: DeviceDpi stays at 96 in this kind of app.
+            bar.Height = (menuOpen ? MenuHeight : BarHeight) * (int)GetDpiForWindow(Handle) / 96;
             bar.Visible = !fullScreen || menuOpen;
+        }
+
+        [DllImport("user32.dll")] static extern uint GetDpiForWindow(IntPtr window);
+
+        protected override void WndProc(ref Message m)
+        {
+            base.WndProc(ref m);
+            // The window moved to a screen with different scaling, such as the glasses.
+            if (m.Msg == 0x02E0 && IsHandleCreated) BeginInvoke((Action)Arrange);
         }
 
         void LoadSettings()
