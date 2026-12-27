@@ -123,7 +123,7 @@ namespace GlassesHub
 
         void Listen()
         {
-            try { voice.Start(Heard); }
+            try { voice.Start(Heard, Duck); }
             catch (Exception ex)
             {
                 voice.Dispose();
@@ -146,6 +146,16 @@ namespace GlassesHub
             ShowMic();
             Toast("Heard: " + words);
             if (command != "wake" && command != "sleep" && page.CoreWebView2 != null) await Run(command);
+        }
+
+        // Turns the video down for a few seconds so the rest of the command can be heard.
+        async void Duck()
+        {
+            if (asleep || page.CoreWebView2 == null) return;
+            await page.CoreWebView2.ExecuteScriptAsync(
+                "document.querySelectorAll('video,audio').forEach(function(m){" +
+                "if(m.__hubVolume===undefined){m.__hubVolume=m.volume;m.volume=m.volume*0.15}" +
+                "clearTimeout(m.__hubTimer);m.__hubTimer=setTimeout(function(){m.volume=m.__hubVolume;delete m.__hubVolume},4000)})");
         }
 
         // A short message over the page, so it shows in full screen too.

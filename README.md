@@ -29,6 +29,7 @@ The app is written to `GlassesHub` in your user folder. **In the glasses:** `Aâˆ
 
 **Voice:** say "Hub" and then a command. It uses the Windows speech recognizer (US English) on your default microphone, works offline, and can be turned off with the **Mic** button.
 
+- While a video is playing, say "Hub", wait for it to get quieter, then say the command. Earbuds or the glasses' speakers work better than the laptop speakers.
 - A service name: "Hub, Netflix", "Hub, YouTube", "Hub, Spotify", ...
 - "Hub, play / pause / skip back / skip forward"
 - "Hub, full screen / exit full screen / bigger / smaller / to glasses"

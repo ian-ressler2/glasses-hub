@@ -1,4 +1,4 @@
-﻿// Hands-free control using the speech recognizer built into Windows. It works offline,
+// Hands-free control using the speech recognizer built into Windows. It works offline,
 // only knows the phrases below, and every phrase starts with "Hub".
 using System;
 using System.Collections.Generic;
@@ -47,21 +47,29 @@ namespace GlassesHub
             foreach (var phrase in Phrases())
                 choices.Add(new GrammarBuilder(new SemanticResultValue(phrase.Key, phrase.Value)));
             var builder = new GrammarBuilder { Culture = new CultureInfo("en-US") };
+            // The wildcards let a command be picked out while a video is talking over you.
+            builder.AppendWildcard();
             builder.Append("hub");
             builder.Append(new SemanticResultKey("command", choices));
+            builder.AppendWildcard();
             return new Grammar(builder);
         }
 
         // heard(command, words) is raised on the thread that called Start.
-        public void Start(Action<string, string> heard)
+        // listening() is raised as soon as "Hub" seems to have been said.
+        public void Start(Action<string, string> heard, Action listening)
         {
             engine = new SpeechRecognitionEngine(new CultureInfo("en-US"));
             engine.LoadGrammar(BuildGrammar());
             engine.SetInputToDefaultAudioDevice();
+            engine.SpeechHypothesized += (s, e) =>
+            {
+                if (e.Result.Text.Contains("hub")) listening();
+            };
             engine.SpeechRecognized += (s, e) =>
             {
                 if (e.Result.Confidence >= Threshold)
-                    heard((string)e.Result.Semantics["command"].Value, e.Result.Text);
+                    heard((string)e.Result.Semantics["command"].Value, e.Result.Text.Replace("...", "").Trim());
             };
             engine.RecognizeAsync(RecognizeMode.Multiple);
         }
