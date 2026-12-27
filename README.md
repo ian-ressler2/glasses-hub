@@ -36,6 +36,8 @@ The app is written to `GlassesHub` in your user folder. **In the glasses:** `Aâˆ
 - "Hub, go home / go back / services / reload / close"
 - "Hub, show numbers", then "Hub, number 5" to click without a mouse
 - "Hub, scroll down / scroll up / up / down / left / right / select"
+- "Hub, search for ..." searches the site on screen (YouTube from the hub), or name one: "Hub, search Spotify for ...". Free speech is less accurate than the fixed commands.
+- "Hub, keep scrolling" (or "keep scrolling up"), then "Hub, stop"; "Hub, scroll to top / scroll to bottom"
 - "Hub, stop listening / start listening"
 
 To point it at your own copy of the web app, change `Home` in `windows/GlassesHub.cs`.

@@ -10,6 +10,7 @@ namespace GlassesHub
     public sealed class Voice : IDisposable
     {
         public const float Threshold = 0.75f;
+        public const float SearchThreshold = 0.4f; // free speech scores much lower than fixed phrases
         SpeechRecognitionEngine engine;
 
         static IEnumerable<KeyValuePair<string, string>> Phrases()
@@ -33,6 +34,9 @@ namespace GlassesHub
                 { "bigger", "bigger" }, { "smaller", "smaller" }, { "to glasses", "screen" },
                 { "show numbers", "numbers" }, { "hide numbers", "numbers-off" },
                 { "scroll down", "scroll-down" }, { "scroll up", "scroll-up" },
+                { "keep scrolling", "auto-down" }, { "keep scrolling down", "auto-down" }, { "keep scrolling up", "auto-up" },
+                { "stop", "auto-stop" }, { "stop scrolling", "auto-stop" },
+                { "scroll to top", "top" }, { "scroll to bottom", "bottom" },
                 { "up", "key:ArrowUp:38" }, { "down", "key:ArrowDown:40" },
                 { "left", "key:ArrowLeft:37" }, { "right", "key:ArrowRight:39" }, { "select", "key:Enter:13" },
                 { "stop listening", "sleep" }, { "start listening", "wake" } };
@@ -55,12 +59,44 @@ namespace GlassesHub
             return new Grammar(builder);
         }
 
+        // "Hub, search for ..." or "Hub, search Netflix for ...": whatever follows is taken as free speech.
+        public static Grammar BuildSearchGrammar()
+        {
+            var openers = new Choices("search for", "search",
+                "search you tube for", "search spotify for", "search apple music for", "search netflix for",
+                "search prime video for", "search twitch for", "search crunchyroll for");
+            var builder = new GrammarBuilder { Culture = new CultureInfo("en-US") };
+            builder.AppendWildcard();
+            builder.Append("hub");
+            builder.Append(new SemanticResultKey("opener", openers));
+            var words = new GrammarBuilder();
+            words.Culture = builder.Culture;
+            words.AppendDictation();
+            builder.Append(new SemanticResultKey("query", words));
+            return new Grammar(builder) { Name = "search" };
+        }
+
+        // Turns a recognised search into "search:<site>:<words>".
+        public static string SearchCommand(string heard)
+        {
+            var match = System.Text.RegularExpressions.Regex.Match(heard,
+                @"hub search (?:(you tube|spotify|apple music|netflix|prime video|twitch|crunchyroll) for |for )?(.+)$",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            if (!match.Success) return null;
+            string query = match.Groups[2].Value.Replace("...", "").Trim();
+            return query.Length == 0 ? null : "search:" + match.Groups[1].Value.Replace(" ", "").ToLowerInvariant() + ":" + query;
+        }
+
         // heard(command, words) is raised on the thread that called Start.
         // listening() is raised as soon as "Hub" seems to have been said.
         public void Start(Action<string, string> heard, Action listening)
         {
             engine = new SpeechRecognitionEngine(new CultureInfo("en-US"));
             engine.LoadGrammar(BuildGrammar());
+            engine.LoadGrammar(BuildSearchGrammar());
+            // Act sooner after you stop talking.
+            engine.EndSilenceTimeout = TimeSpan.FromMilliseconds(100);
+            engine.EndSilenceTimeoutAmbiguous = TimeSpan.FromMilliseconds(250);
             engine.SetInputToDefaultAudioDevice();
             engine.SpeechHypothesized += (s, e) =>
             {
@@ -68,8 +104,14 @@ namespace GlassesHub
             };
             engine.SpeechRecognized += (s, e) =>
             {
-                if (e.Result.Confidence >= Threshold)
-                    heard((string)e.Result.Semantics["command"].Value, e.Result.Text.Replace("...", "").Trim());
+                string words = e.Result.Text.Replace("...", "").Trim();
+                if (e.Result.Grammar.Name == "search")
+                {
+                    string search = SearchCommand(words);
+                    if (search != null && e.Result.Confidence >= SearchThreshold) heard(search, words);
+                }
+                else if (e.Result.Confidence >= Threshold)
+                    heard((string)e.Result.Semantics["command"].Value, words);
             };
             engine.RecognizeAsync(RecognizeMode.Multiple);
         }

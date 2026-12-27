@@ -148,6 +148,45 @@ namespace GlassesHub
             if (command != "wake" && command != "sleep" && page.CoreWebView2 != null) await Run(command);
         }
 
+        // Script that sets "best" to the part of the page that scrolls.
+        const string FindScroller =
+            "var best=document.scrollingElement,a=0;" +
+            "document.querySelectorAll('*').forEach(function(e){var s=e.clientWidth*e.clientHeight;" +
+            "if(s>a&&e.scrollHeight>e.clientHeight+40&&/auto|scroll/.test(getComputedStyle(e).overflowY)){a=s;best=e}});" +
+            "if(document.scrollingElement.scrollHeight>innerHeight+40)best=document.scrollingElement;";
+
+        // Opens the search results of the named site, or of the one on screen. From the hub it uses YouTube.
+        void Search(string site, string words)
+        {
+            var core = page.CoreWebView2;
+            string host = new Uri(core.Source).Host;
+            string q = Uri.EscapeDataString(words);
+            if (site.Length == 0)
+            {
+                if (host.Contains("spotify.")) site = "spotify";
+                else if (host == "music.apple.com") site = "applemusic";
+                else if (host.Contains("netflix.")) site = "netflix";
+                else if (host.Contains("primevideo.")) site = "primevideo";
+                else if (host.Contains("twitch.")) site = "twitch";
+                else if (host.Contains("crunchyroll.")) site = "crunchyroll";
+                else if (host.Contains("disneyplus.") || host.Contains("hulu.") || host.Contains("hbomax.") || host.Contains("peacocktv.") || host.Contains("paramountplus.") || host == "tv.apple.com")
+                {
+                    Toast("Voice search is not available on this site yet");
+                    return;
+                }
+                else site = "youtube";
+            }
+            string url =
+                site == "spotify" ? "https://open.spotify.com/search/" + q :
+                site == "applemusic" ? "https://music.apple.com/us/search?term=" + q :
+                site == "netflix" ? "https://www.netflix.com/search?q=" + q :
+                site == "primevideo" ? "https://www.primevideo.com/search/?phrase=" + q :
+                site == "twitch" ? "https://www.twitch.tv/search?term=" + q :
+                site == "crunchyroll" ? "https://www.crunchyroll.com/search?q=" + q :
+                "https://www.youtube.com/results?search_query=" + q;
+            core.Navigate(url);
+        }
+
         // Turns the video down for a few seconds so the rest of the command can be heard.
         async void Duck()
         {
@@ -271,13 +310,23 @@ namespace GlassesHub
                 if (await core.ExecuteScriptAsync("!!(window.__hubClick&&window.__hubClick(" + n + "))") != "true") Toast("Say: Hub, show numbers");
                 return;
             }
+            if (command.StartsWith("search:"))
+            {
+                string[] parts = command.Split(new[] { ':' }, 3);
+                Search(parts[1], parts[2]);
+                return;
+            }
+            if (command.StartsWith("auto-") || command == "top" || command == "bottom")
+            {
+                await core.ExecuteScriptAsync("window.__hubClear&&window.__hubClear();clearInterval(window.__hubScroll);(function(c){" + FindScroller +
+                    "if(c==='top')best.scrollTo({top:0});else if(c==='bottom')best.scrollTo({top:best.scrollHeight});" +
+                    "else if(c!=='auto-stop')window.__hubScroll=setInterval(function(){best.scrollBy(0,c==='auto-down'?2:-2)},30)})('" + command + "')");
+                return;
+            }
             if (command.StartsWith("scroll-"))
             {
                 int way = command == "scroll-down" ? 1 : -1;
-                await core.ExecuteScriptAsync("window.__hubClear&&window.__hubClear();(function(d){var best=document.scrollingElement,a=0;" +
-                    "document.querySelectorAll('*').forEach(function(e){var s=e.clientWidth*e.clientHeight;" +
-                    "if(s>a&&e.scrollHeight>e.clientHeight+40&&/auto|scroll/.test(getComputedStyle(e).overflowY)){a=s;best=e}});" +
-                    "if(document.scrollingElement.scrollHeight>innerHeight+40)best=document.scrollingElement;" +
+                await core.ExecuteScriptAsync("window.__hubClear&&window.__hubClear();clearInterval(window.__hubScroll);(function(d){" + FindScroller +
                     "best.scrollBy({top:d*best.clientHeight*.8,behavior:'smooth'})})(" + way + ")");
                 return;
             }
