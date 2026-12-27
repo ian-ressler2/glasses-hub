@@ -13,7 +13,7 @@ namespace GlassesHub
         public const float SearchThreshold = 0.4f; // free speech scores much lower than fixed phrases
         SpeechRecognitionEngine engine;
 
-        static IEnumerable<KeyValuePair<string, string>> Phrases()
+        public static IEnumerable<KeyValuePair<string, string>> Phrases()
         {
             Func<string, string, KeyValuePair<string, string>> p = (words, command) => new KeyValuePair<string, string>(words, command);
             string[,] sites = {
@@ -39,10 +39,31 @@ namespace GlassesHub
                 { "scroll to top", "top" }, { "scroll to bottom", "bottom" },
                 { "up", "key:ArrowUp:38" }, { "down", "key:ArrowDown:40" },
                 { "left", "key:ArrowLeft:37" }, { "right", "key:ArrowRight:39" }, { "select", "key:Enter:13" },
-                { "stop listening", "sleep" }, { "start listening", "wake" } };
+                { "stop listening", "sleep" }, { "start listening", "wake" },
+                // watching
+                { "fill the screen", "full-on" }, { "captions", "captions" }, { "subtitles", "captions" },
+                { "skip intro", "skip-button" }, { "next episode", "skip-button" }, { "start over", "restart" },
+                { "skip back thirty", "seek:-30" }, { "skip forward ten", "seek:10" },
+                { "skip back one minute", "seek:-60" }, { "skip forward one minute", "seek:60" },
+                // sound and speed
+                { "volume up", "louder" }, { "louder", "louder" }, { "volume down", "quieter" }, { "quieter", "quieter" },
+                { "mute", "mute" }, { "unmute", "unmute" },
+                { "faster", "faster" }, { "slower", "slower" }, { "normal speed", "normal-speed" },
+                { "next song", "next-track" }, { "next video", "next-track" }, { "previous song", "previous-track" },
+                // the page and the window
+                { "go forward", "forward" }, { "enter", "key:Enter:13" }, { "tab", "tab" }, { "erase", "erase" }, { "clear text", "clear" },
+                { "normal size", "size-reset" }, { "change edges", "edges" }, { "minimize", "minimize" }, { "maximize", "restore" },
+                { "quit the app", "quit" }, { "what time is it", "time" }, { "help", "help" }, { "what can I say", "help" },
+                // the hub and games
+                { "movies", "mode:Movies" }, { "games", "mode:Games" }, { "work", "mode:Work" }, { "travel", "mode:Travel" },
+                { "media", "section:media" }, { "files", "section:player" }, { "photos", "section:photos" },
+                { "focus timer", "section:desk" }, { "test patterns", "section:glasses" }, { "settings", "section:settings" },
+                { "open steam", "app:steam" }, { "open battle net", "app:battlenet" }, { "open epic games", "app:epic" } };
             for (int i = 0; i < commands.GetLength(0); i++) yield return p(commands[i, 0], commands[i, 1]);
 
-            for (int n = 1; n <= 60; n++) yield return p("number " + n, "click:" + n);
+            // 30, 40, 50 and 60 are left out: they sound like 13, 14, 15 and 16.
+            for (int n = 1; n <= 59; n++)
+                if (n < 30 || n % 10 != 0) yield return p("number " + n, "click:" + n);
         }
 
         public static Grammar BuildGrammar()
@@ -62,7 +83,7 @@ namespace GlassesHub
         // "Hub, search for ..." or "Hub, search Netflix for ...": whatever follows is taken as free speech.
         public static Grammar BuildSearchGrammar()
         {
-            var openers = new Choices("search for", "search",
+            var openers = new Choices("type", "search for", "search",
                 "search you tube for", "search spotify for", "search apple music for", "search netflix for",
                 "search prime video for", "search twitch for", "search crunchyroll for");
             var builder = new GrammarBuilder { Culture = new CultureInfo("en-US") };
@@ -79,6 +100,8 @@ namespace GlassesHub
         // Turns a recognised search into "search:<site>:<words>".
         public static string SearchCommand(string heard)
         {
+            var typing = System.Text.RegularExpressions.Regex.Match(heard, @"hub type (.+)$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            if (typing.Success) return "type:" + typing.Groups[1].Value.Replace("...", "").Trim();
             var match = System.Text.RegularExpressions.Regex.Match(heard,
                 @"hub search (?:(you tube|spotify|apple music|netflix|prime video|twitch|crunchyroll) for |for )?(.+)$",
                 System.Text.RegularExpressions.RegexOptions.IgnoreCase);

@@ -26,7 +26,7 @@ namespace GlassesHub
         }
     }
 
-    class HubWindow : Form
+    partial class HubWindow : Form
     {
         const string Home = "https://ian-ressler2.github.io/glasses-hub/";
         const int BarHeight = 76;
@@ -284,6 +284,9 @@ namespace GlassesHub
         async Task Run(string command)
         {
             var core = page.CoreWebView2;
+            if (command == "close") await core.ExecuteScriptAsync("var h=document.getElementById('hub-help');h&&h.remove()");
+            if (menuOpen && command != "menu" && command != "close" && command != "esc-or-back" && !command.StartsWith("key:")) SetMenu(false);
+            if (await Extra(command)) return;
             if (command == "esc-or-back")
             {
                 if (menuOpen) SetMenu(false);
@@ -301,7 +304,6 @@ namespace GlassesHub
                 return;
             }
             if (command == "close") { if (menuOpen) SetMenu(false); await core.ExecuteScriptAsync("window.__hubClear&&window.__hubClear()"); await Key("Escape", 27); return; }
-            if (command == "full-on" || command == "full-off") { SetFullScreen(command == "full-on"); return; }
             if (command == "numbers") { if (menuOpen) SetMenu(false); await core.ExecuteScriptAsync(Resource("numbers.js")); return; }
             if (command == "numbers-off") { await core.ExecuteScriptAsync("window.__hubClear&&window.__hubClear()"); return; }
             if (command.StartsWith("click:"))
@@ -355,7 +357,6 @@ namespace GlassesHub
             }
             else if (command == "back") { if (core.CanGoBack) core.GoBack(); }
             else if (command == "reload") core.Reload();
-            else if (command == "full") SetFullScreen(!fullScreen);
             else if (command == "screen") NextScreen();
             else if (command == "play" || command == "pause" || command == "resume" || command == "rew" || command == "ffw")
                 await Media(command);

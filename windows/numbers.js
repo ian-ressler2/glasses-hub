@@ -14,12 +14,15 @@
       if (top && (el === top || el.contains(top))) found.push({ el: el, r: r });
     });
   })(document);
-  found = found.slice(0, 60);
+  // No 30, 40 or 50: by voice they sound like 13, 14 and 15.
+  var labels = [];
+  for (var n = 1; n <= 59; n++) if (n < 30 || n % 10 !== 0) labels.push(n);
+  found = found.slice(0, labels.length);
   var layer = document.createElement('div');
   layer.style.cssText = 'position:fixed;inset:0;z-index:2147483647;pointer-events:none';
   found.forEach(function (f, i) {
     var tag = document.createElement('b');
-    tag.textContent = i + 1;
+    tag.textContent = labels[i];
     tag.style.cssText = 'position:absolute;background:#ffd60a;color:#000;font:700 18px Segoe UI,sans-serif;padding:0 6px;border-radius:6px;box-shadow:0 0 0 2px #000;left:' + Math.max(0, f.r.left) + 'px;top:' + Math.max(0, f.r.top) + 'px';
     layer.appendChild(tag);
   });
@@ -27,7 +30,7 @@
   (document.fullscreenElement || document.querySelector('dialog[open]') || document.documentElement).appendChild(layer);
   window.__hubClear = function () { layer.remove(); window.__hubClear = window.__hubClick = null; };
   window.__hubClick = function (n) {
-    var f = found[n - 1];
+    var f = found[labels.indexOf(n)];
     if (!f) return false;
     window.__hubClear();
     if (f.el.matches('input:not([type=button]):not([type=submit]):not([type=checkbox]):not([type=radio]),textarea,select')) f.el.focus(); else f.el.click();

@@ -34,10 +34,12 @@ The app is written to `GlassesHub` in your user folder. **In the glasses:** `Aâˆ
 - "Hub, play / pause / skip back / skip forward"
 - "Hub, full screen / exit full screen / bigger / smaller / to glasses"
 - "Hub, go home / go back / services / reload / close"
-- "Hub, show numbers", then "Hub, number 5" to click without a mouse
+- "Hub, show numbers", then "Hub, number 5" to click without a mouse (30, 40 and 50 are skipped because they sound like 13, 14 and 15)
 - "Hub, scroll down / scroll up / up / down / left / right / select"
 - "Hub, search for ..." searches the site on screen (YouTube from the hub), or name one: "Hub, search Spotify for ...". Free speech is less accurate than the fixed commands.
 - "Hub, keep scrolling" (or "keep scrolling up"), then "Hub, stop"; "Hub, scroll to top / scroll to bottom"
+- "Hub, help" shows the full list on screen. It includes volume, mute, speed, captions, skip intro, next and previous song, typing, hub screens and opening game launchers.
+- "Full screen" makes the video itself fill the screen.
 - "Hub, stop listening / start listening"
 
 To point it at your own copy of the web app, change `Home` in `windows/GlassesHub.cs`.

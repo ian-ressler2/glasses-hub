@@ -29,6 +29,6 @@ $icoPath = Join-Path $work 'app.ico'
 [IO.File]::WriteAllBytes($icoPath, $ico.ToArray())
 
 $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
-& $csc /nologo /target:winexe /platform:x64 /optimize+ "/out:$Out\GlassesHub.exe" "/win32icon:$icoPath" "/win32manifest:$PSScriptRoot\app.manifest" "/resource:$PSScriptRoot\bar.html,bar.html" "/resource:$PSScriptRoot\numbers.js,numbers.js" /r:System.Windows.Forms.dll /r:System.Drawing.dll "/r:$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\WPF\System.Speech.dll" "/r:$Out\Microsoft.Web.WebView2.Core.dll" "/r:$Out\Microsoft.Web.WebView2.WinForms.dll" "$PSScriptRoot\GlassesHub.cs" "$PSScriptRoot\Voice.cs"
+& $csc /nologo /target:winexe /platform:x64 /optimize+ "/out:$Out\GlassesHub.exe" "/win32icon:$icoPath" "/win32manifest:$PSScriptRoot\app.manifest" "/resource:$PSScriptRoot\bar.html,bar.html" "/resource:$PSScriptRoot\numbers.js,numbers.js" "/resource:$PSScriptRoot\fullscreen.js,fullscreen.js" "/resource:$PSScriptRoot\video.js,video.js" "/resource:$PSScriptRoot\help.js,help.js" /r:System.Windows.Forms.dll /r:System.Drawing.dll "/r:$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\WPF\System.Speech.dll" "/r:$Out\Microsoft.Web.WebView2.Core.dll" "/r:$Out\Microsoft.Web.WebView2.WinForms.dll" "$PSScriptRoot\GlassesHub.cs" "$PSScriptRoot\Voice.cs" "$PSScriptRoot\Actions.cs"
 if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
 Write-Host "Built $Out\GlassesHub.exe"
